@@ -725,7 +725,7 @@ footer{margin-top:56px;color:var(--muted);font-size:13px}
   <h3 id="v-calendar">作業カレンダー</h3>
   <p>1人の1週間を、横に日付・縦に時刻で並べ、<strong>何時から何時まで何をしたか</strong>を枠で置く画面です。置いた時間の合計は、その日・そのタスクの作業ログの<strong>実績</strong>になります。</p>
   <figure class="fig">
-    <svg class="d" viewBox="0 0 680 230" style="min-width:540px" role="img" aria-label="作業カレンダーの見本。横に月曜から金曜、縦に9時から13時。枠にタスク名と時刻が出る">
+    <svg class="d" viewBox="0 0 680 230" style="min-width:540px" role="img" aria-label="作業カレンダーの見本。横に月曜から金曜、縦に9時から13時。枠にタスク名と時刻が出る。今日の列に今の時刻の線が出る">
       <text class="t-m" x="14" y="56">9:00</text>
       <text class="t-m" x="8" y="101">10:00</text>
       <text class="t-m" x="8" y="146">11:00</text>
@@ -750,14 +750,18 @@ footer{margin-top:56px;color:var(--muted);font-size:13px}
       <text class="t-s" x="312" y="137">10:00〜11:30</text>
       <rect class="box" x="424" y="54" width="112" height="44" rx="4" stroke-dasharray="4 3"/>
       <text class="t-s" x="432" y="80">ドラッグで足す</text>
+      <line class="l-green" x1="300" y1="165" x2="420" y2="165"/>
+      <circle cx="300" cy="165" r="4" style="fill:var(--c-green)"/>
+      <text class="t-s" x="12" y="169" style="fill:var(--c-green)">11:30</text>
     </svg>
-    <figcaption>作業カレンダー（見本）。見出しの数字はその日の合計</figcaption>
+    <figcaption>作業カレンダー（見本）。見出しの数字はその日の合計。緑の線は今の時刻</figcaption>
   </figure>
   <ul>
     <li>上の欄で<strong>メンバー</strong>と週を選びます。ほかの人の分も見て、直せます</li>
     <li><strong>足す</strong>：空いている所をドラッグ（押すだけなら1時間）→ タスク・時刻・メモを選んで保存。選べるのは、その人の担当の終わっていないタスクです</li>
     <li><strong>直す</strong>：枠を押すと編集・削除。枠を上下に動かすと時刻が、枠の下の端を動かすと長さが変わります（同じ日の中だけ）</li>
     <li>時刻は15分刻みです。同じ人の時間は重ねられません</li>
+    <li>今日の列は薄く色が付きます。今の時刻の高さに<strong>緑の線</strong>が引かれ、左の時刻の列に今の時刻が出ます</li>
     <li>「表示」で見る時刻の範囲（初めは9〜18時）、「休日も表示」で土日・休日の列も出せます</li>
     <li>ここで置いた時間は<strong>実績だけ</strong>です。予定は「作業ログを入力」で入れます。作業ログの入力で実績を手で直しても、その日の作業時間を変えると合計で上書きされます</li>
   </ul>

@@ -5,6 +5,7 @@ import {
 	clockText,
 	countOutside,
 	DEFAULT_HOUR_RANGE,
+	isInHourRange,
 	memberSlots,
 	parseHourRange,
 	slotHours,
@@ -51,6 +52,14 @@ describe('表示の範囲', () => {
 	it('範囲に少しも入らない作業時間を数える', () => {
 		const slots = [slot('2026-11-04', '7:00', '9:00'), slot('2026-11-04', '8:00', '9:30'), slot('2026-11-04', '18:00', '19:00')];
 		expect(countOutside(slots, { start: 9, end: 18 })).toBe(2);
+	});
+
+	it('時刻が範囲に入るか（始まりと終わりちょうどは入れる）', () => {
+		const range = { start: 9, end: 18 };
+		expect(isInHourRange(540, range)).toBe(true);
+		expect(isInHourRange(1080, range)).toBe(true);
+		expect(isInHourRange(539, range)).toBe(false);
+		expect(isInHourRange(1081, range)).toBe(false);
 	});
 });
 

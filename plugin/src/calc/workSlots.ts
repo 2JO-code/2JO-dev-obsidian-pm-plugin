@@ -78,6 +78,11 @@ export function countOutside(slots: readonly WorkSlot[], range: HourRange): numb
 	}).length;
 }
 
+/** 時刻（分）が表示の範囲に入るか（範囲の終わりちょうどは入れる） */
+export function isInHourRange(minutes: number, range: HourRange): boolean {
+	return minutes >= range.start * 60 && minutes <= range.end * 60;
+}
+
 /** 刻みにそろえた分（四捨五入）。0〜24:00 に収める */
 export function snapMinutes(minutes: number): number {
 	const snapped = Math.round(minutes / SLOT_STEP) * SLOT_STEP;

@@ -1,6 +1,6 @@
 import { Notice } from 'obsidian';
 import type { CalcContext } from '../calc/context';
-import { monthDayText, WEEKDAYS, dayOfWeek, addDays } from '../calc/dates';
+import { monthDayText, WEEKDAYS, dayOfWeek, addDays, localToday } from '../calc/dates';
 import { hoursText } from '../calc/format';
 import { periodStartOf } from '../calc/worklogCells';
 import {
@@ -8,6 +8,7 @@ import {
 	clockText,
 	countOutside,
 	DEFAULT_HOUR_RANGE,
+	isInHourRange,
 	memberSlots,
 	parseHourRange,
 	slotHours,
@@ -40,6 +41,8 @@ const HOUR_PX = 48;
 const DRAG_THRESHOLD = 4;
 /** 押しただけで足すときの長さ（分） */
 const DEFAULT_SLOT_MINUTES = 60;
+/** 現在時刻の線を動かす間隔(ms) */
+const NOW_INTERVAL_MS = 30_000;
 
 /** 作業カレンダーのビューと、開くコマンドを登録する */
 export function registerWorkCalendarView(plugin: ProjectManagerPlugin): void {
@@ -76,6 +79,41 @@ export class WorkCalendarView extends PmView {
 	private start: IsoDate | null = null;
 	private drag: Drag | null = null;
 	private saving = false;
+	/** 今日の列の現在時刻の線と、時刻の列に出す時刻。今日が表示の週に無ければ無し */
+	private now: { line: HTMLElement; label: HTMLElement } | null = null;
+	/** 描いたときの今日。日付が変わったら描き直す */
+	private drawnToday: IsoDate | null = null;
+
+	async onOpen(): Promise<void> {
+		await super.onOpen();
+		this.registerInterval(window.setInterval(() => this.tick(), NOW_INTERVAL_MS));
+	}
+
+	/** 現在時刻の線を動かす。日付が変わっていたら描き直す（ドラッグ中は待つ） */
+	private tick(): void {
+		if (this.drag) return;
+		if (this.drawnToday !== null && this.drawnToday !== localToday()) {
+			this.redraw();
+			return;
+		}
+		this.placeNow();
+	}
+
+	/** 現在時刻の線を今の時刻の位置に置く。表示の範囲の外なら隠す */
+	private placeNow(): void {
+		if (!this.now) return;
+		const d = new Date();
+		const minutes = d.getHours() * 60 + d.getMinutes();
+		const visible = isInHourRange(minutes, this.hours);
+		this.now.line.toggle(visible);
+		this.now.label.toggle(visible);
+		if (!visible) return;
+		const top = `${((minutes - this.hours.start * 60) / 60) * HOUR_PX}px`;
+		this.now.line.setCssProps({ '--pm-now-top': top });
+		this.now.label.setCssProps({ '--pm-now-top': top });
+		this.now.label.setText(clockText(minutes));
+		this.now.line.setAttr('aria-label', `現在 ${clockText(minutes)}`);
+	}
 
 	getViewType(): string {
 		return WORK_CALENDAR_VIEW_TYPE;
@@ -119,6 +157,8 @@ export class WorkCalendarView extends PmView {
 
 	protected draw(el: HTMLElement, ctx: CalcContext): void {
 		el.addClass('pm-calendar-view');
+		this.now = null;
+		this.drawnToday = ctx.today;
 		const { summary, settings, actions, notes, body } = this.shell(el);
 		const active = ctx.index
 			.members()
@@ -210,6 +250,11 @@ export class WorkCalendarView extends PmView {
 			const daySlots = slots.filter((s) => s.date === date);
 			const lanes = slotLanes(daySlots);
 			daySlots.forEach((slot, i) => this.drawSlot(column, ctx, slot, lanes[i] ?? { lane: 0, lanes: 1 }));
+			if (date === ctx.today) {
+				column.addClass('is-today');
+				this.now = { line: column.createDiv({ cls: 'pm-calendar-now' }), label: times.createDiv({ cls: 'pm-calendar-now-time' }) };
+				this.placeNow();
+			}
 			column.addEventListener('pointerdown', (evt) => this.beginDrag(evt, column, date, 'create'));
 			column.addEventListener('pointermove', (evt) => this.moveDrag(evt));
 			column.addEventListener('pointerup', (evt) => this.endDrag(evt, ctx, member, daySlots));

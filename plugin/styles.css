@@ -2723,6 +2723,7 @@ td .pm-progress-pct {
 
 .pm-calendar-day-head.is-today {
 	color: var(--text-accent);
+	box-shadow: inset 0 -2px var(--interactive-accent);
 }
 
 .pm-calendar-day-total {
@@ -2752,6 +2753,55 @@ td .pm-progress-pct {
 
 .pm-calendar-day.is-holiday {
 	background-color: var(--background-secondary);
+}
+
+/* 今日の列は薄く塗る */
+.pm-calendar-day.is-today {
+	background-color: color-mix(in srgb, var(--interactive-accent) 6%, transparent);
+}
+
+/* 現在時刻の線（今日の列）と、時刻の列に出す今の時刻。色はガントの今日の線と同じ緑 */
+.pm-calendar-times {
+	position: relative;
+}
+
+.pm-calendar-now {
+	position: absolute;
+	top: var(--pm-now-top);
+	left: 0;
+	right: 0;
+	z-index: 1;
+	height: 2px;
+	margin-top: -1px;
+	background: var(--color-green);
+	pointer-events: none;
+}
+
+/* 線の左端の丸 */
+.pm-calendar-now::before {
+	content: "";
+	position: absolute;
+	left: -5px;
+	top: -4px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--color-green);
+}
+
+.pm-calendar-now-time {
+	position: absolute;
+	top: var(--pm-now-top);
+	right: var(--size-4-1);
+	z-index: 1;
+	transform: translateY(-50%);
+	padding: 0 var(--size-2-1);
+	border-radius: var(--radius-s);
+	background: var(--color-green);
+	color: var(--text-on-accent);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	pointer-events: none;
 }
 
 /* 作業時間の枠。重なりは横に並べる（--pm-slot-lane / --pm-slot-lanes） */

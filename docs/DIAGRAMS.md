@@ -626,9 +626,9 @@ sequenceDiagram
 	M->>C: saveWorkSlot(member, original, next)
 	C->>O: process（作業ログのノート。無ければ作る）
 	O->>F: slotEdits（作業時間の表の1行だけ）
-	O->>F: worklogActualChanges（その日・タスクの合計）
+	O->>F: worklogActualChanges（変えた日・タスクの合計）
 	O->>F: worklogGridEdits（作業ログの実績）
 	O-->>S: ファイルの変更
 	S-->>V: updated で描き直す
-	Note over U,V: 枠を上下に動かす・下の端を動かすときは、入力画面を出さずに確かめて保存する
+	Note over U,V: 枠を動かす（別の日へも）・下の端を動かすときは、入力画面を出さずに確かめて保存する。月をまたぐ日へは移さない（slotMoveError）
 ```

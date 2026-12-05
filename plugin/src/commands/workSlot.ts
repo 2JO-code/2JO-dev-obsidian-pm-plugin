@@ -1,11 +1,11 @@
 import { Notice, normalizePath, TFile } from 'obsidian';
 import { monthOfDate } from '../calc/dates';
-import { slotEdits, slotRows, worklogActualChanges, type SlotDraft } from '../forms/workSlots';
+import { slotEdits, slotMoveError, slotRows, worklogActualChanges, type SlotDraft } from '../forms/workSlots';
 import { worklogGridEdits } from '../forms/worklogGrid';
 import { worklogRows } from '../forms/worklogTable';
 import { worklogId } from '../id';
 import type ProjectManagerPlugin from '../main';
-import type { NoteId, WorkSlot } from '../model';
+import type { IsoDate, NoteId, WorkSlot } from '../model';
 import { parseWorkSlots, TABLE_SPEC } from '../parse/bodyTables';
 import { FOLDERS } from '../settings';
 import { toLink } from '../write/frontmatter';
@@ -14,15 +14,20 @@ import { applyTableEdits, emptyTable } from '../write/markdownTable';
 
 /**
  * 作業時間を1つ足す・変える・消す。同じ日の作業時間の合計を作業ログの実績に書く（設計書 9.17）。
- * original は変える・消す作業時間（足すなら無し）、next は新しい値（消すなら無し）。日付は同じ月のうちで変えない
+ * original は変える・消す作業時間（足すなら無し）、next は新しい値（消すなら無し）。日付は同じ月の中でだけ変えられる
  */
 export async function saveWorkSlot(plugin: ProjectManagerPlugin, member: NoteId, original: WorkSlot | undefined, next: SlotDraft | undefined): Promise<void> {
 	const { app, store } = plugin;
 	const date = next?.date ?? original?.date;
 	if (!date) return;
+	if (original && next) {
+		const error = slotMoveError(original.date, next.date);
+		if (error) throw new Error(error);
+	}
 	const month = monthOfDate(date);
 	const title = (id: string) => store.index.title(id);
 	const tasks = [original?.task, next?.task].filter((t): t is NoteId => t !== undefined);
+	const dates = [original?.date, next?.date].filter((d): d is IsoDate => d !== undefined);
 
 	// 書く時点の本文から行を読むので、開いたあとにほかの行が変わっていてもよい
 	const apply = (content: string) => {
@@ -31,7 +36,7 @@ export async function saveWorkSlot(plugin: ProjectManagerPlugin, member: NoteId,
 		const written = applyTableEdits(content, TABLE_SPEC.slots, 'date', slots.snapshot, slotEdits(slots.rows, original, next, title));
 		const log = worklogRows(written);
 		if (log.error) throw new Error(`${month} の作業ログ：${log.error}`);
-		const changes = worklogActualChanges(date, tasks, parseWorkSlots(written, month).rows, log.rows);
+		const changes = worklogActualChanges(dates, tasks, parseWorkSlots(written, month).rows, log.rows);
 		if (changes.length === 0) return written;
 		return applyTableEdits(written, TABLE_SPEC.worklog, 'date', log.snapshot, worklogGridEdits(log.rows, changes, title).edits);
 	};

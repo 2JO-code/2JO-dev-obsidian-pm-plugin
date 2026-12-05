@@ -2861,6 +2861,12 @@ td .pm-progress-pct {
 	pointer-events: none;
 }
 
+/* 月をまたぐ日の上では置けないので赤にする */
+.pm-calendar-slot.is-ghost.is-invalid {
+	border-color: var(--color-red);
+	background: color-mix(in srgb, var(--color-red) 14%, transparent);
+}
+
 /* メンバーダッシュボード：月の負荷の一行（設計書 9.11） */
 .pm-member-dashboard-load {
 	display: flex;

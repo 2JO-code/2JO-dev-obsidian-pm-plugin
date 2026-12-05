@@ -1,3 +1,4 @@
+import { monthOfDate } from '../calc/dates';
 import { clockText, DAY_MINUTES, SLOT_STEP, slotHoursByKey, slotMinutes } from '../calc/workSlots';
 import { EMPTY_HOURS, gridKey, normalizeHours, type GridHours } from '../calc/worklogCells';
 import type { IsoDate, NoteId, WorkSlot } from '../model';
@@ -61,6 +62,11 @@ export function validateSlot(draft: SlotDraft, others: readonly WorkSlot[], labe
 	return errors;
 }
 
+/** 作業時間を別の日へ移せないときの理由。月をまたぐと書くファイルが2つになるため移さない（設計書 9.17） */
+export function slotMoveError(from: IsoDate, to: IsoDate): string | undefined {
+	return monthOfDate(from) === monthOfDate(to) ? undefined : '作業時間は月をまたいでは移せません。入力画面で消してから、移す先で足してください';
+}
+
 /** 表の行が、読み込んだときの作業時間と同じか（開いたあとにほかで変わっていないか） */
 function sameSlot(row: SlotRow, slot: WorkSlot): boolean {
 	return row.date === slot.date && row.start === slot.start && row.end === slot.end && parseLinkId(row.task, 'task') === slot.task;
@@ -96,11 +102,11 @@ export function slotEdits(rows: readonly SlotRow[], original: WorkSlot | undefin
 
 /**
  * 作業時間の合計を、作業ログの実績にする変更（設計書 9.17）。
- * tasks の日付・タスクごとに、実績＝その日の作業時間の合計。予定は今の作業ログの値のまま。値が同じなら変えない
- * @param slots 書き換えたあとの、その日の作業時間
+ * dates×tasks の日付・タスクごとに、実績＝その日の作業時間の合計。予定は今の作業ログの値のまま。値が同じなら変えない
+ * @param slots 書き換えたあとの作業時間
  */
-export function worklogActualChanges(date: IsoDate, tasks: readonly NoteId[], slots: readonly WorkSlot[], rows: readonly WorklogRow[]): GridChange[] {
-	const sums = slotHoursByKey(slots.filter((s) => s.date === date));
+export function worklogActualChanges(dates: readonly IsoDate[], tasks: readonly NoteId[], slots: readonly WorkSlot[], rows: readonly WorklogRow[]): GridChange[] {
+	const sums = slotHoursByKey(slots.filter((s) => dates.includes(s.date)));
 	const current = new Map<string, { planned: number; actual: number }>();
 	for (const row of rows) {
 		const key = gridKey(row.date.trim(), row.task);
@@ -110,13 +116,15 @@ export function worklogActualChanges(date: IsoDate, tasks: readonly NoteId[], sl
 		current.set(key, sum);
 	}
 	const changes: GridChange[] = [];
-	for (const task of new Set(tasks)) {
-		const key = gridKey(date, task);
-		const now = current.get(key);
-		const before: GridHours = now ? { planned: normalizeHours(String(now.planned)), actual: normalizeHours(String(now.actual)) } : EMPTY_HOURS;
-		const actual = normalizeHours(String(sums.get(key) ?? 0));
-		if (actual === before.actual) continue;
-		changes.push({ date, task, planned: before.planned, actual });
+	for (const date of new Set(dates)) {
+		for (const task of new Set(tasks)) {
+			const key = gridKey(date, task);
+			const now = current.get(key);
+			const before: GridHours = now ? { planned: normalizeHours(String(now.planned)), actual: normalizeHours(String(now.actual)) } : EMPTY_HOURS;
+			const actual = normalizeHours(String(sums.get(key) ?? 0));
+			if (actual === before.actual) continue;
+			changes.push({ date, task, planned: before.planned, actual });
+		}
 	}
 	return changes;
 }

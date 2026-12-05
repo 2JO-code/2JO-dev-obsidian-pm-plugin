@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkSlot } from '../model';
 import { TABLE_SPEC } from '../parse/bodyTables';
 import { applyTableEdits } from '../write/markdownTable';
-import { slotEdits, slotRows, validateSlot, worklogActualChanges, type SlotDraft } from './workSlots';
+import { slotEdits, slotMoveError, slotRows, validateSlot, worklogActualChanges, type SlotDraft } from './workSlots';
 import { worklogRows } from './worklogTable';
 
 const U = '0192f3a0-1234-7abc-8def-0123456789ab';
@@ -90,12 +90,12 @@ describe('作業ログの実績への反映', () => {
 
 	it('その日・タスクの作業時間の合計を実績にし、予定はそのまま', () => {
 		const slots = [slot('2026-11-04', '9:00', '10:00'), slot('2026-11-04', '13:00', '14:30')];
-		expect(worklogActualChanges('2026-11-04', [TASK], slots, rows)).toEqual([{ date: '2026-11-04', task: TASK, planned: '4', actual: '2.5' }]);
+		expect(worklogActualChanges(['2026-11-04'], [TASK], slots, rows)).toEqual([{ date: '2026-11-04', task: TASK, planned: '4', actual: '2.5' }]);
 	});
 
 	it('作業時間が無くなったタスクは実績を空にする。記録の無いタスクは足す', () => {
 		const slots = [slot('2026-11-04', '9:00', '10:00', TASK2)];
-		expect(worklogActualChanges('2026-11-04', [TASK, TASK2], slots, rows)).toEqual([
+		expect(worklogActualChanges(['2026-11-04'], [TASK, TASK2], slots, rows)).toEqual([
 			{ date: '2026-11-04', task: TASK, planned: '4', actual: '' },
 			{ date: '2026-11-04', task: TASK2, planned: '', actual: '1' },
 		]);
@@ -103,6 +103,24 @@ describe('作業ログの実績への反映', () => {
 
 	it('実績が同じなら変えない', () => {
 		const slots = [slot('2026-11-04', '9:00', '12:00')];
-		expect(worklogActualChanges('2026-11-04', [TASK], slots, rows)).toEqual([]);
+		expect(worklogActualChanges(['2026-11-04'], [TASK], slots, rows)).toEqual([]);
+	});
+
+	it('別の日へ移したら、元の日と移した先の日の両方を直す', () => {
+		const slots = [slot('2026-11-04', '9:00', '11:00'), slot('2026-11-05', '9:00', '10:00')];
+		expect(worklogActualChanges(['2026-11-04', '2026-11-05'], [TASK], slots, rows)).toEqual([
+			{ date: '2026-11-04', task: TASK, planned: '4', actual: '2' },
+			{ date: '2026-11-05', task: TASK, planned: '', actual: '1' },
+		]);
+	});
+});
+
+describe('別の日へ移す', () => {
+	it('同じ月の中なら移せる', () => {
+		expect(slotMoveError('2026-11-04', '2026-11-05')).toBeUndefined();
+	});
+
+	it('月をまたぐ日へは移さない', () => {
+		expect(slotMoveError('2026-11-30', '2026-12-01')).toMatch(/月をまたいでは移せません/);
 	});
 });

@@ -21,7 +21,7 @@ import {
 import { MEMBER_KEY, openWorklogModal } from '../commands/worklog';
 import { saveWorkSlot } from '../commands/workSlot';
 import { findStatus, isFinished } from '../config/status';
-import { validateSlot, type SlotDraft } from '../forms/workSlots';
+import { slotMoveError, validateSlot, type SlotDraft } from '../forms/workSlots';
 import type ProjectManagerPlugin from '../main';
 import type { IsoDate, NoteId, WorkSlot } from '../model';
 import { field } from '../parse/values';
@@ -54,13 +54,17 @@ export function registerWorkCalendarView(plugin: ProjectManagerPlugin): void {
 	});
 }
 
-/** ドラッグ中の動き。create は空いた所から足す、move は枠を動かす、resize は下の端を動かす */
+/** ドラッグ中の動き。create は空いた所から足す、move は枠を動かす（別の日へも）、resize は下の端を動かす */
 interface Drag {
 	kind: 'create' | 'move' | 'resize';
+	/** 押した日と列 */
 	date: IsoDate;
 	column: HTMLElement;
+	/** 置く先の日。move だけ別の日になる */
+	to: IsoDate;
 	ghost: HTMLElement;
-	/** 押したときのマウスの縦の位置(px) */
+	/** 押したときのマウスの位置(px) */
+	x0: number;
 	y0: number;
 	/** 押したときの時刻（分） */
 	anchor: number;
@@ -79,6 +83,10 @@ export class WorkCalendarView extends PmView {
 	private start: IsoDate | null = null;
 	private drag: Drag | null = null;
 	private saving = false;
+	/** 描いた日の列。枠を別の日へ動かすときに、マウスの下の列を探す */
+	private columns: { date: IsoDate; el: HTMLElement }[] = [];
+	/** 描いた週の作業時間。移す先の日の重なりを調べる */
+	private weekSlots: readonly WorkSlot[] = [];
 	/** 今日の列の現在時刻の線と、時刻の列に出す時刻。今日が表示の週に無ければ無し */
 	private now: { line: HTMLElement; label: HTMLElement } | null = null;
 	/** 描いたときの今日。日付が変わったら描き直す */
@@ -159,6 +167,8 @@ export class WorkCalendarView extends PmView {
 		el.addClass('pm-calendar-view');
 		this.now = null;
 		this.drawnToday = ctx.today;
+		this.columns = [];
+		this.weekSlots = [];
 		const { summary, settings, actions, notes, body } = this.shell(el);
 		const active = ctx.index
 			.members()
@@ -215,6 +225,7 @@ export class WorkCalendarView extends PmView {
 
 		const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 		const slots = memberSlots(ctx.index.worklogs(), member, week);
+		this.weekSlots = slots;
 		const dates = calendarDates(weekStart, (d) => ctx.calendar.isWorkday(d), new Set(slots.map((s) => s.date)), this.showHolidays);
 		const total = slots.reduce((sum, s) => sum + slotHours(s), 0);
 		summary.setText(`${current?.title ?? ''}・作業時間 ${hoursText(total)}h`);
@@ -246,6 +257,7 @@ export class WorkCalendarView extends PmView {
 		for (let h = start; h < end; h++) times.createDiv({ cls: 'pm-calendar-time', text: `${h}:00` });
 		for (const date of dates) {
 			const column = grid.createDiv({ cls: 'pm-calendar-day' });
+			this.columns.push({ date, el: column });
 			if (!ctx.calendar.isWorkday(date)) column.addClass('is-holiday');
 			const daySlots = slots.filter((s) => s.date === date);
 			const lanes = slotLanes(daySlots);
@@ -257,7 +269,7 @@ export class WorkCalendarView extends PmView {
 			}
 			column.addEventListener('pointerdown', (evt) => this.beginDrag(evt, column, date, 'create'));
 			column.addEventListener('pointermove', (evt) => this.moveDrag(evt));
-			column.addEventListener('pointerup', (evt) => this.endDrag(evt, ctx, member, daySlots));
+			column.addEventListener('pointerup', (evt) => this.endDrag(evt, ctx, member));
 			column.addEventListener('pointercancel', () => this.cancelDrag());
 		}
 	}
@@ -305,14 +317,27 @@ export class WorkCalendarView extends PmView {
 		const ghost = column.createDiv({ cls: 'pm-calendar-slot is-ghost' });
 		this.place(ghost, range.start, range.end);
 		ghost.hide();
-		this.drag = { kind, date, column, ghost, y0: evt.clientY, anchor: range.start, ...(slot ? { slot } : {}), start: range.start, end: range.end, moved: false };
+		this.drag = { kind, date, column, to: date, ghost, x0: evt.clientX, y0: evt.clientY, anchor: range.start, ...(slot ? { slot } : {}), start: range.start, end: range.end, moved: false };
+	}
+
+	/** 枠を動かしているとき、マウスの下の日の列に置き先を移す。月をまたぐ日なら置けない印を付ける */
+	private followColumn(d: Drag, clientX: number): void {
+		const hit = this.columns.find(({ el }) => {
+			const rect = el.getBoundingClientRect();
+			return clientX >= rect.left && clientX < rect.right;
+		});
+		if (!hit || hit.date === d.to) return;
+		d.to = hit.date;
+		hit.el.appendChild(d.ghost);
+		d.ghost.toggleClass('is-invalid', slotMoveError(d.date, d.to) !== undefined);
 	}
 
 	private moveDrag(evt: PointerEvent): void {
 		const d = this.drag;
 		if (!d) return;
-		if (!d.moved && Math.abs(evt.clientY - d.y0) < DRAG_THRESHOLD) return;
+		if (!d.moved && Math.abs(evt.clientY - d.y0) < DRAG_THRESHOLD && Math.abs(evt.clientX - d.x0) < DRAG_THRESHOLD) return;
 		d.moved = true;
+		if (d.kind === 'move') this.followColumn(d, evt.clientX);
 		const at = snapMinutes(this.minutesAt(d.column, evt.clientY));
 		const delta = Math.round(((evt.clientY - d.y0) / HOUR_PX) * 60 / SLOT_STEP) * SLOT_STEP;
 		const original = d.slot ? slotMinutes(d.slot) : { start: d.anchor, end: d.anchor };
@@ -337,13 +362,13 @@ export class WorkCalendarView extends PmView {
 		this.drag = null;
 	}
 
-	private endDrag(evt: PointerEvent, ctx: CalcContext, member: NoteId, daySlots: readonly WorkSlot[]): void {
+	private endDrag(evt: PointerEvent, ctx: CalcContext, member: NoteId): void {
 		const d = this.drag;
 		if (!d) return;
 		this.moveDrag(evt);
 		this.cancelDrag();
-		const others = daySlots.filter((s) => s !== d.slot);
-		const draft: SlotDraft = { date: d.date, start: d.start, end: d.end, task: d.slot?.task ?? '', memo: d.slot?.memo ?? '' };
+		const others = this.weekSlots.filter((s) => s.date === d.to && s !== d.slot);
+		const draft: SlotDraft = { date: d.to, start: d.start, end: d.end, task: d.slot?.task ?? '', memo: d.slot?.memo ?? '' };
 		if (d.kind === 'create') {
 			if (!d.moved) draft.end = Math.min(24 * 60, d.start + DEFAULT_SLOT_MINUTES);
 			this.openSlotModal(ctx, member, draft, others);
@@ -355,7 +380,12 @@ export class WorkCalendarView extends PmView {
 			return;
 		}
 		const original = slotMinutes(d.slot);
-		if (original.start === d.start && original.end === d.end) return;
+		if (original.start === d.start && original.end === d.end && d.slot.date === d.to) return;
+		const moveError = slotMoveError(d.slot.date, d.to);
+		if (moveError) {
+			new Notice(moveError, 6000);
+			return;
+		}
 		const errors = validateSlot(draft, others, (id) => this.plugin.store.index.title(id));
 		if (errors.length > 0) {
 			new Notice(errors.join('\n'), 6000);

@@ -80,6 +80,7 @@ export function checkHealth(index: VaultIndex, statuses: StatusSets): NoteProble
 			case 'worklog':
 				ref('member', note.member, 'user');
 				for (const e of note.entries) ref('作業ログのタスク', e.task, 'task', 'worklog', e.line);
+				for (const s of note.slots) ref('作業時間のタスク', s.task, 'task', undefined, s.line);
 				break;
 
 			case 'sprint':

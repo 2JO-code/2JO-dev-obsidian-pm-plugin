@@ -1,0 +1,359 @@
+import { Notice } from 'obsidian';
+import type { CalcContext } from '../calc/context';
+import { monthDayText, WEEKDAYS, dayOfWeek, addDays } from '../calc/dates';
+import { hoursText } from '../calc/format';
+import { periodStartOf } from '../calc/worklogCells';
+import {
+	calendarDates,
+	clockText,
+	countOutside,
+	DEFAULT_HOUR_RANGE,
+	memberSlots,
+	parseHourRange,
+	slotHours,
+	slotLanes,
+	slotMinutes,
+	SLOT_STEP,
+	snapMinutes,
+	type HourRange,
+} from '../calc/workSlots';
+import { MEMBER_KEY, openWorklogModal } from '../commands/worklog';
+import { saveWorkSlot } from '../commands/workSlot';
+import { findStatus, isFinished } from '../config/status';
+import { validateSlot, type SlotDraft } from '../forms/workSlots';
+import type ProjectManagerPlugin from '../main';
+import type { IsoDate, NoteId, WorkSlot } from '../model';
+import { field } from '../parse/values';
+import { projectLabel } from '../settings';
+import { checkbox, periodNavOptions, stepNav } from '../ui/controls';
+import { notifyError } from '../ui/notify';
+import { WorkSlotModal } from '../ui/workSlotModal';
+import { actionButtons } from './actions';
+import { PmView } from './baseView';
+import { singleSelect } from './filterBar';
+import { openView } from './openView';
+import { WORK_CALENDAR_VIEW_TYPE } from './viewTypes';
+
+/** 1時間の高さ(px)。マウスの位置から時刻を出すのにも使う */
+const HOUR_PX = 48;
+/** これより動かさなければ、押しただけとみなす(px) */
+const DRAG_THRESHOLD = 4;
+/** 押しただけで足すときの長さ（分） */
+const DEFAULT_SLOT_MINUTES = 60;
+
+/** 作業カレンダーのビューと、開くコマンドを登録する */
+export function registerWorkCalendarView(plugin: ProjectManagerPlugin): void {
+	plugin.registerView(WORK_CALENDAR_VIEW_TYPE, (leaf) => new WorkCalendarView(leaf, plugin));
+	plugin.addCommand({
+		id: 'open-work-calendar',
+		name: '作業カレンダーを開く',
+		callback: () => void openView(plugin.app, WORK_CALENDAR_VIEW_TYPE),
+	});
+}
+
+/** ドラッグ中の動き。create は空いた所から足す、move は枠を動かす、resize は下の端を動かす */
+interface Drag {
+	kind: 'create' | 'move' | 'resize';
+	date: IsoDate;
+	column: HTMLElement;
+	ghost: HTMLElement;
+	/** 押したときのマウスの縦の位置(px) */
+	y0: number;
+	/** 押したときの時刻（分） */
+	anchor: number;
+	slot?: WorkSlot;
+	start: number;
+	end: number;
+	moved: boolean;
+}
+
+/** 作業カレンダー（設計書 9.17）。列＝週の稼働日、行＝時刻。メンバーの作業時間を置き、合計を作業ログの実績に書く */
+export class WorkCalendarView extends PmView {
+	private member: NoteId = '';
+	private hours: HourRange = { ...DEFAULT_HOUR_RANGE };
+	private showHolidays = false;
+	/** 表示している週の月曜。保存せず、開くたびに今週にする */
+	private start: IsoDate | null = null;
+	private drag: Drag | null = null;
+	private saving = false;
+
+	getViewType(): string {
+		return WORK_CALENDAR_VIEW_TYPE;
+	}
+
+	getDisplayText(): string {
+		return '作業カレンダー';
+	}
+
+	getIcon(): string {
+		return 'calendar-clock';
+	}
+
+	protected getDescription(): string {
+		return '1週間の作業時間を時刻で置きます。合計は作業ログの実績に入ります';
+	}
+
+	getState(): Record<string, unknown> {
+		return { ...super.getState(), member: this.member, hours: this.hours, showHolidays: this.showHolidays };
+	}
+
+	protected readState(state: unknown): void {
+		const member = field(state, 'member');
+		this.member = typeof member === 'string' ? member : '';
+		this.hours = parseHourRange(field(state, 'hours'));
+		this.showHolidays = field(state, 'showHolidays') === true;
+	}
+
+	private changed(): void {
+		this.saveState();
+		this.redraw();
+	}
+
+	/** 表示するメンバー。選んでいなければ作業ログで前回選んだ人、それも無ければ在籍の最初の人 */
+	private currentMember(ctx: CalcContext, active: readonly { id: NoteId }[]): NoteId {
+		if (this.member && ctx.members.has(this.member)) return this.member;
+		const stored: unknown = this.app.loadLocalStorage(MEMBER_KEY);
+		if (typeof stored === 'string' && ctx.members.has(stored)) return stored;
+		return active[0]?.id ?? '';
+	}
+
+	protected draw(el: HTMLElement, ctx: CalcContext): void {
+		el.addClass('pm-calendar-view');
+		const { summary, settings, actions, notes, body } = this.shell(el);
+		const active = ctx.index
+			.members()
+			.filter((m) => m.active)
+			.sort((a, b) => a.title.localeCompare(b.title, 'ja'));
+		const member = this.currentMember(ctx, active);
+		const weekStart = periodStartOf(this.start ?? ctx.today, 'week');
+
+		const choices = active.map((m) => ({ value: m.id, label: m.title }));
+		const current = ctx.members.get(member);
+		if (current && !current.active) choices.unshift({ value: member, label: `${current.title}（退職）` });
+		if (choices.length > 0) {
+			singleSelect(settings, 'メンバー', member, choices, (m) => {
+				this.member = m;
+				this.changed();
+			});
+		}
+		stepNav(
+			settings,
+			periodNavOptions(weekStart, 'week', ctx.today, (s) => {
+				this.start = s;
+				this.redraw();
+			}),
+		);
+		const hourChoices = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ value: String(from + i), label: `${from + i}:00` }));
+		singleSelect(settings, '表示', String(this.hours.start), hourChoices(0, 23), (v) => {
+			const start = Number(v);
+			this.hours = { start, end: Math.max(this.hours.end, start + 1) };
+			this.changed();
+		});
+		singleSelect(settings, '〜', String(this.hours.end), hourChoices(1, 24), (v) => {
+			const end = Number(v);
+			this.hours = { start: Math.min(this.hours.start, end - 1), end };
+			this.changed();
+		});
+		checkbox(settings, '休日も表示', this.showHolidays, (on) => {
+			this.showHolidays = on;
+			this.changed();
+		});
+		if (member) {
+			actionButtons(actions, [
+				{
+					text: '作業ログを入力',
+					tooltip: 'この週の作業ログ（予定・実績）をマス目で入力',
+					onClick: () => openWorklogModal(this.plugin, undefined, { member, date: weekStart, mode: 'actual' }),
+				},
+			]);
+		}
+
+		if (!member) {
+			body.createDiv({ cls: 'pm-view-empty', text: '在籍のメンバーがいません' });
+			return;
+		}
+
+		const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+		const slots = memberSlots(ctx.index.worklogs(), member, week);
+		const dates = calendarDates(weekStart, (d) => ctx.calendar.isWorkday(d), new Set(slots.map((s) => s.date)), this.showHolidays);
+		const total = slots.reduce((sum, s) => sum + slotHours(s), 0);
+		summary.setText(`${current?.title ?? ''}・作業時間 ${hoursText(total)}h`);
+		notes.createDiv({
+			cls: 'pm-note',
+			text: '空いている所を押すかドラッグすると作業時間を足します。枠は押すと編集、動かすと時刻を変え、下の端で長さを変えます。日ごと・タスクごとの合計は作業ログの実績(h)に入ります',
+		});
+		const outside = countOutside(slots, this.hours);
+		if (outside > 0) notes.createDiv({ cls: 'pm-note pm-text-warning', text: `表示の時刻の外に作業時間が ${outside} 件あります。表示の範囲を広げると見られます` });
+
+		this.drawGrid(body, ctx, member, dates, slots);
+	}
+
+	/** 見出し（日付と日の合計）・時刻の列・日の列と作業時間の枠 */
+	private drawGrid(body: HTMLElement, ctx: CalcContext, member: NoteId, dates: readonly IsoDate[], slots: readonly WorkSlot[]): void {
+		const { start, end } = this.hours;
+		const grid = body.createDiv({ cls: 'pm-calendar' });
+		grid.setCssProps({ '--pm-calendar-days': String(dates.length), '--pm-calendar-hour': `${HOUR_PX}px`, '--pm-calendar-hours': String(end - start) });
+		grid.createDiv({ cls: 'pm-calendar-corner' });
+		for (const date of dates) {
+			const head = grid.createDiv({ cls: 'pm-calendar-day-head' });
+			if (!ctx.calendar.isWorkday(date)) head.addClass('is-holiday');
+			if (date === ctx.today) head.addClass('is-today');
+			head.createSpan({ text: `${monthDayText(date)}（${WEEKDAYS[dayOfWeek(date)] ?? ''}）` });
+			const sum = slots.filter((s) => s.date === date).reduce((acc, s) => acc + slotHours(s), 0);
+			head.createSpan({ cls: 'pm-calendar-day-total', text: sum > 0 ? `${hoursText(sum)}h` : '' });
+		}
+		const times = grid.createDiv({ cls: 'pm-calendar-times' });
+		for (let h = start; h < end; h++) times.createDiv({ cls: 'pm-calendar-time', text: `${h}:00` });
+		for (const date of dates) {
+			const column = grid.createDiv({ cls: 'pm-calendar-day' });
+			if (!ctx.calendar.isWorkday(date)) column.addClass('is-holiday');
+			const daySlots = slots.filter((s) => s.date === date);
+			const lanes = slotLanes(daySlots);
+			daySlots.forEach((slot, i) => this.drawSlot(column, ctx, slot, lanes[i] ?? { lane: 0, lanes: 1 }));
+			column.addEventListener('pointerdown', (evt) => this.beginDrag(evt, column, date, 'create'));
+			column.addEventListener('pointermove', (evt) => this.moveDrag(evt));
+			column.addEventListener('pointerup', (evt) => this.endDrag(evt, ctx, member, daySlots));
+			column.addEventListener('pointercancel', () => this.cancelDrag());
+		}
+	}
+
+	/** 作業時間の枠。表示の範囲で切って置く */
+	private drawSlot(column: HTMLElement, ctx: CalcContext, slot: WorkSlot, lane: { lane: number; lanes: number }): void {
+		const { start, end } = slotMinutes(slot);
+		const top = Math.max(start, this.hours.start * 60);
+		const bottom = Math.min(end, this.hours.end * 60);
+		if (bottom <= top) return;
+		const task = ctx.index.get(slot.task);
+		const title = task?.type === 'task' ? task.title : '（見つからないタスク）';
+		const el = column.createDiv({ cls: 'pm-calendar-slot' });
+		this.place(el, top, bottom);
+		el.setCssProps({ '--pm-slot-lane': String(lane.lane), '--pm-slot-lanes': String(lane.lanes) });
+		el.setAttr('aria-label', `${title} ${slot.start}〜${slot.end}（押すと編集）`);
+		el.createDiv({ cls: 'pm-calendar-slot-title', text: title });
+		el.createDiv({ cls: 'pm-calendar-slot-time', text: `${slot.start}〜${slot.end}` });
+		if (slot.memo) el.createDiv({ cls: 'pm-calendar-slot-memo', text: slot.memo });
+		const handle = el.createDiv({ cls: 'pm-calendar-slot-handle' });
+		el.addEventListener('pointerdown', (evt) => {
+			evt.stopPropagation();
+			this.beginDrag(evt, column, slot.date, evt.target === handle ? 'resize' : 'move', slot);
+		});
+	}
+
+	/** 時刻（分）の範囲に合わせて縦の位置と高さを決める */
+	private place(el: HTMLElement, start: number, end: number): void {
+		const px = (m: number) => ((m - this.hours.start * 60) / 60) * HOUR_PX;
+		el.setCssProps({ '--pm-slot-top': `${px(start)}px`, '--pm-slot-height': `${px(end) - px(start)}px` });
+	}
+
+	/** 列の中のマウスの位置の時刻（分） */
+	private minutesAt(column: HTMLElement, clientY: number): number {
+		const y = clientY - column.getBoundingClientRect().top;
+		return this.hours.start * 60 + (y / HOUR_PX) * 60;
+	}
+
+	private beginDrag(evt: PointerEvent, column: HTMLElement, date: IsoDate, kind: Drag['kind'], slot?: WorkSlot): void {
+		if (evt.button !== 0 || this.saving) return;
+		evt.preventDefault();
+		column.setPointerCapture(evt.pointerId);
+		const at = this.minutesAt(column, evt.clientY);
+		const range = slot ? slotMinutes(slot) : { start: Math.floor(at / SLOT_STEP) * SLOT_STEP, end: Math.floor(at / SLOT_STEP) * SLOT_STEP + SLOT_STEP };
+		const ghost = column.createDiv({ cls: 'pm-calendar-slot is-ghost' });
+		this.place(ghost, range.start, range.end);
+		ghost.hide();
+		this.drag = { kind, date, column, ghost, y0: evt.clientY, anchor: range.start, ...(slot ? { slot } : {}), start: range.start, end: range.end, moved: false };
+	}
+
+	private moveDrag(evt: PointerEvent): void {
+		const d = this.drag;
+		if (!d) return;
+		if (!d.moved && Math.abs(evt.clientY - d.y0) < DRAG_THRESHOLD) return;
+		d.moved = true;
+		const at = snapMinutes(this.minutesAt(d.column, evt.clientY));
+		const delta = Math.round(((evt.clientY - d.y0) / HOUR_PX) * 60 / SLOT_STEP) * SLOT_STEP;
+		const original = d.slot ? slotMinutes(d.slot) : { start: d.anchor, end: d.anchor };
+		if (d.kind === 'create') {
+			d.start = Math.min(d.anchor, at);
+			d.end = Math.max(d.anchor + SLOT_STEP, at);
+		} else if (d.kind === 'resize') {
+			d.end = Math.max(original.start + SLOT_STEP, original.end + delta);
+		} else {
+			const length = original.end - original.start;
+			d.start = Math.min(24 * 60 - length, Math.max(0, original.start + delta));
+			d.end = d.start + length;
+		}
+		d.end = Math.min(24 * 60, d.end);
+		d.ghost.show();
+		d.ghost.setText(`${clockText(d.start)}〜${clockText(d.end)}`);
+		this.place(d.ghost, d.start, d.end);
+	}
+
+	private cancelDrag(): void {
+		this.drag?.ghost.remove();
+		this.drag = null;
+	}
+
+	private endDrag(evt: PointerEvent, ctx: CalcContext, member: NoteId, daySlots: readonly WorkSlot[]): void {
+		const d = this.drag;
+		if (!d) return;
+		this.moveDrag(evt);
+		this.cancelDrag();
+		const others = daySlots.filter((s) => s !== d.slot);
+		const draft: SlotDraft = { date: d.date, start: d.start, end: d.end, task: d.slot?.task ?? '', memo: d.slot?.memo ?? '' };
+		if (d.kind === 'create') {
+			if (!d.moved) draft.end = Math.min(24 * 60, d.start + DEFAULT_SLOT_MINUTES);
+			this.openSlotModal(ctx, member, draft, others);
+			return;
+		}
+		if (!d.slot) return;
+		if (!d.moved) {
+			this.openSlotModal(ctx, member, draft, others, d.slot);
+			return;
+		}
+		const original = slotMinutes(d.slot);
+		if (original.start === d.start && original.end === d.end) return;
+		const errors = validateSlot(draft, others, (id) => this.plugin.store.index.title(id));
+		if (errors.length > 0) {
+			new Notice(errors.join('\n'), 6000);
+			return;
+		}
+		void this.save(member, d.slot, draft);
+	}
+
+	/** ドラッグで変えた時刻を書く。書いている間はほかの操作を受け付けない */
+	private async save(member: NoteId, original: WorkSlot, draft: SlotDraft): Promise<void> {
+		this.saving = true;
+		try {
+			await saveWorkSlot(this.plugin, member, original, draft);
+		} catch (e) {
+			notifyError(e, '作業時間を保存できませんでした');
+		} finally {
+			this.saving = false;
+		}
+	}
+
+	/** 作業時間の入力画面を開く */
+	private openSlotModal(ctx: CalcContext, member: NoteId, draft: SlotDraft, others: readonly WorkSlot[], original?: WorkSlot): void {
+		const mode = this.plugin.personal.projectDisplayName;
+		const label = (id: NoteId) => {
+			const t = ctx.index.get(id);
+			if (t?.type !== 'task') return '（見つからないタスク）';
+			const project = ctx.projects.get(t.project);
+			return project ? `${projectLabel(project, mode)} / ${t.title}` : t.title;
+		};
+		const tasks = ctx.index
+			.tasks()
+			.filter((t) => t.assignees.includes(member) && !isFinished(findStatus(ctx.statuses.task, t.status)?.category))
+			.map((t) => ({ id: t.id, label: label(t.id) }))
+			.sort((a, b) => a.label.localeCompare(b.label, 'ja'));
+		const name = ctx.members.get(member)?.title ?? '';
+		new WorkSlotModal(this.app, {
+			heading: `${monthDayText(draft.date)}（${WEEKDAYS[dayOfWeek(draft.date)] ?? ''}）${name}`,
+			draft,
+			...(original ? { original } : {}),
+			tasks,
+			others,
+			taskLabel: label,
+			save: (next) => saveWorkSlot(this.plugin, member, original, next),
+		}).open();
+	}
+}

@@ -9,7 +9,7 @@ import type ProjectManagerPlugin from '../main';
 import { openGuide } from '../views/guideView';
 import { openView } from '../views/openView';
 import { openToolbar } from '../views/toolbarView';
-import { ARCHIVE_VIEW_TYPE, DASHBOARD_VIEW_TYPE, GANTT_VIEW_TYPE, GUIDE_VIEW_TYPE, HEALTH_VIEW_TYPE, KANBAN_VIEW_TYPE, MEMBER_DASHBOARD_VIEW_TYPE, MEMBER_STATUS_VIEW_TYPE, PROJECT_STATUS_VIEW_TYPE, SPRINT_VIEW_TYPE, TASK_LIST_VIEW_TYPE, WBS_VIEW_TYPE, WORKLOG_VIEW_TYPE } from '../views/viewTypes';
+import { ARCHIVE_VIEW_TYPE, DASHBOARD_VIEW_TYPE, GANTT_VIEW_TYPE, GUIDE_VIEW_TYPE, HEALTH_VIEW_TYPE, KANBAN_VIEW_TYPE, MEMBER_DASHBOARD_VIEW_TYPE, MEMBER_STATUS_VIEW_TYPE, PROJECT_STATUS_VIEW_TYPE, SPRINT_VIEW_TYPE, TASK_LIST_VIEW_TYPE, WBS_VIEW_TYPE, WORK_CALENDAR_VIEW_TYPE, WORKLOG_VIEW_TYPE } from '../views/viewTypes';
 
 /** メニューとツールバーの1項目。viewType はビューを開く項目だけ持つ */
 export interface MenuEntry {
@@ -48,6 +48,7 @@ export function mainMenuEntries(plugin: ProjectManagerPlugin): Record<MenuGroup,
 			view('WBS', 'list-tree', WBS_VIEW_TYPE),
 			view('ガントチャート', 'calendar-range', GANTT_VIEW_TYPE),
 			view('作業ログ', 'calendar-days', WORKLOG_VIEW_TYPE),
+			view('作業カレンダー', 'calendar-clock', WORK_CALENDAR_VIEW_TYPE),
 			view('メンバー状況', 'users', MEMBER_STATUS_VIEW_TYPE),
 			view('メンバーダッシュボード', 'user-round', MEMBER_DASHBOARD_VIEW_TYPE),
 			view('プロジェクト状況', 'gauge', PROJECT_STATUS_VIEW_TYPE),

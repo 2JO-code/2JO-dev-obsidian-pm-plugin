@@ -39,6 +39,7 @@ import { registerProjectStatusView } from './views/projectStatusView';
 import { registerSprintView } from './views/sprintView';
 import { registerTaskListView } from './views/taskListView';
 import { registerWbsView } from './views/wbsView';
+import { registerWorkCalendarView } from './views/workCalendarView';
 import { registerWorklogView } from './views/worklogView';
 
 /** 個人の設定の保存先（設計書 6章） */
@@ -83,6 +84,7 @@ export default class ProjectManagerPlugin extends Plugin {
 		registerWbsView(this);
 		registerGanttView(this);
 		registerWorklogView(this);
+		registerWorkCalendarView(this);
 		registerHtmlReport(this);
 		registerArchiveView(this);
 		registerGuideView(this);

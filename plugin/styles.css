@@ -2688,6 +2688,129 @@ td .pm-progress-pct {
 	font-weight: var(--font-semibold);
 }
 
+/* 作業カレンダー（設計書 9.17）。列＝週の日、行＝時刻。作業時間の枠を時刻の位置に置く */
+.pm-calendar {
+	--pm-calendar-time-width: 48px;
+	--pm-calendar-day-min: 120px;
+	display: grid;
+	grid-template-columns: var(--pm-calendar-time-width) repeat(var(--pm-calendar-days), minmax(var(--pm-calendar-day-min), 1fr));
+	font-size: var(--font-ui-small);
+}
+
+/* 日付の見出しは、縦に流しても上に固定する */
+.pm-calendar-corner,
+.pm-calendar-day-head {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--background-primary);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pm-calendar-day-head {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--size-4-1);
+	padding: var(--size-4-1) var(--size-4-2);
+	font-weight: var(--font-semibold);
+	border-left: 1px solid var(--pm-grid-color);
+}
+
+.pm-calendar-day-head.is-holiday {
+	background: var(--background-secondary);
+	color: var(--text-faint);
+}
+
+.pm-calendar-day-head.is-today {
+	color: var(--text-accent);
+}
+
+.pm-calendar-day-total {
+	font-weight: var(--font-normal);
+	color: var(--text-muted);
+}
+
+.pm-calendar-time {
+	height: var(--pm-calendar-hour);
+	padding-right: var(--size-4-1);
+	text-align: right;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	transform: translateY(-0.6em);
+}
+
+/* 日の列。1時間ごとに罫線を引く。空いている所を押すと作業時間を足す */
+.pm-calendar-day {
+	position: relative;
+	height: calc(var(--pm-calendar-hour) * var(--pm-calendar-hours));
+	border-left: 1px solid var(--pm-grid-color);
+	background-image: repeating-linear-gradient(to bottom, var(--pm-grid-color) 0 1px, transparent 1px var(--pm-calendar-hour));
+	cursor: cell;
+	touch-action: none;
+	user-select: none;
+}
+
+.pm-calendar-day.is-holiday {
+	background-color: var(--background-secondary);
+}
+
+/* 作業時間の枠。重なりは横に並べる（--pm-slot-lane / --pm-slot-lanes） */
+.pm-calendar-slot {
+	position: absolute;
+	top: var(--pm-slot-top);
+	height: var(--pm-slot-height);
+	left: calc(100% / var(--pm-slot-lanes, 1) * var(--pm-slot-lane, 0) + 2px);
+	width: calc(100% / var(--pm-slot-lanes, 1) - 4px);
+	box-sizing: border-box;
+	overflow: hidden;
+	padding: 0 var(--size-4-1);
+	border-left: 3px solid var(--pm-color-task);
+	border-radius: var(--radius-s);
+	background: color-mix(in srgb, var(--pm-color-task) 14%, var(--background-primary));
+	cursor: grab;
+	line-height: var(--line-height-tight);
+}
+
+.pm-calendar-slot:hover {
+	background: color-mix(in srgb, var(--pm-color-task) 25%, var(--background-primary));
+}
+
+.pm-calendar-slot-title {
+	font-weight: var(--font-semibold);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pm-calendar-slot-time,
+.pm-calendar-slot-memo {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* 下の端をつまんで長さを変える */
+.pm-calendar-slot-handle {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 6px;
+	cursor: ns-resize;
+}
+
+/* ドラッグ中の枠。置く先の時刻を出す */
+.pm-calendar-slot.is-ghost {
+	--pm-slot-lane: 0;
+	--pm-slot-lanes: 1;
+	border: 1px dashed var(--interactive-accent);
+	background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+	font-size: var(--font-ui-smaller);
+	pointer-events: none;
+}
+
 /* メンバーダッシュボード：月の負荷の一行（設計書 9.11） */
 .pm-member-dashboard-load {
 	display: flex;

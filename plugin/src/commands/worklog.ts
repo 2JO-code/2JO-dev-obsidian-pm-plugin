@@ -21,7 +21,7 @@ import { openWorklogEditorOf } from './editWorklog';
 import { storeReady } from './ready';
 
 /** 前回選んだメンバーを覚えておくキー（設計書 6章） */
-const MEMBER_KEY = 'project-manager:worklog-member';
+export const MEMBER_KEY = 'project-manager:worklog-member';
 /** 前回の表示の期間（1週間・1か月）を覚えておくキー（設計書 6章） */
 const UNIT_KEY = 'project-manager:worklog-unit';
 /** 前回の「完了・停止した担当タスクも表示」を覚えておくキー（設計書 6章） */

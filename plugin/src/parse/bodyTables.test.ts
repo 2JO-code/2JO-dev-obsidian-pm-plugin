@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countSubtasks, parseAllocations, parseMilestones, parsePersonalHolidays, parseWorklogEntries } from './bodyTables';
-import { isIsoDate, parseHours, parseLinkId } from './values';
+import { countSubtasks, parseAllocations, parseMilestones, parsePersonalHolidays, parseWorklogEntries, parseWorkSlots } from './bodyTables';
+import { isIsoDate, parseClock, parseHours, parseLinkId } from './values';
 
 const U = '0192f3a0-1234-7abc-8def-0123456789ab';
 const TASK = `TASK-${U}`;
@@ -119,6 +119,54 @@ describe('parseWorklogEntries', () => {
 		const problems = parseWorklogEntries(text, '2026-11').problems;
 		expect(problems.map((p) => p.line)).toEqual([8, 9, 10]);
 		expect(problems[0]?.message).toMatch(/対象月（2026-11）の外/);
+	});
+});
+
+describe('parseClock', () => {
+	it('15分刻みの 0:00〜24:00 を分にする', () => {
+		expect(parseClock('9:30')).toBe(570);
+		expect(parseClock('09:45')).toBe(585);
+		expect(parseClock('0:00')).toBe(0);
+		expect(parseClock('24:00')).toBe(1440);
+	});
+
+	it('刻み違い・範囲外・形式違いは null', () => {
+		expect(parseClock('9:10')).toBeNull();
+		expect(parseClock('24:15')).toBeNull();
+		expect(parseClock('9:75')).toBeNull();
+		expect(parseClock('9')).toBeNull();
+		expect(parseClock('')).toBeNull();
+	});
+});
+
+describe('parseWorkSlots', () => {
+	const text = [
+		'## 作業ログ',
+		'| 日付 | タスク | 予定(h) | 実績(h) | メモ |',
+		'| --- | --- | --- | --- | --- |',
+		'',
+		'## 作業時間',
+		'| 日付 | 開始 | 終了 | タスク | メモ |',
+		'| --- | --- | --- | --- | --- |',
+		`| 2026-11-04 | 9:00 | 10:30 | [[${TASK}\\|モデリング]] | 打合せ |`,
+		`| 2026-11-04 | 10:30 | 10:00 | [[${TASK}]] |  |`,
+		`| 2026-11-04 | 9:10 | 10:00 | [[${TASK}]] |  |`,
+		`| 2026-12-01 | 9:00 | 10:00 | [[${TASK}]] |  |`,
+		`| 2026-11-05 | 9:00 | 10:00 | [[${USER}]] |  |`,
+	].join('\n');
+
+	it('読める行は時刻を文字のまま持つ', () => {
+		expect(parseWorkSlots(text, '2026-11').rows).toEqual([{ line: 7, date: '2026-11-04', start: '9:00', end: '10:30', task: TASK, memo: '打合せ' }]);
+	});
+
+	it('終了が開始より前・刻み違い・対象月の外・タスク以外は報告して読み飛ばす', () => {
+		const problems = parseWorkSlots(text, '2026-11').problems;
+		expect(problems.map((p) => p.line)).toEqual([8, 9, 10, 11]);
+		expect(problems[0]?.message).toMatch(/終了が開始より後ではありません/);
+	});
+
+	it('表が無くてもよい', () => {
+		expect(parseWorkSlots('## 作業ログ', '2026-11')).toEqual({ found: false, rows: [], problems: [] });
 	});
 });
 

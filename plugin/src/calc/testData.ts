@@ -68,5 +68,6 @@ export function worklog(memberId: string, month: string, entries: [date: string,
 		member: memberId,
 		month,
 		entries: entries.map(([date, t, planned, actual], line): WorklogEntry => ({ line, date, task: t, planned, actual, memo: '' })),
+		slots: [],
 	};
 }

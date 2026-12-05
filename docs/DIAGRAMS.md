@@ -208,6 +208,13 @@ classDiagram
 		+date: IsoDate
 		+memo: string
 	}
+	class WorkSlot {
+		+date: IsoDate
+		+start: string
+		+end: string
+		+task: NoteId
+		+memo: string
+	}
 	class WorklogEntry {
 		+date: IsoDate
 		+task: NoteId
@@ -231,11 +238,13 @@ classDiagram
 	TableRow <|-- Allocation
 	TableRow <|-- PersonalHoliday
 	TableRow <|-- WorklogEntry
+	TableRow <|-- WorkSlot
 
 	Project *-- "*" Milestone : milestones
 	Project *-- "*" Allocation : allocations
 	Member *-- "*" PersonalHoliday : holidays
 	Worklog *-- "*" WorklogEntry : entries
+	Worklog *-- "*" WorkSlot : slots
 	Task *-- SubtaskCount : subtasks
 
 	Project ..> Member : manager
@@ -249,6 +258,7 @@ classDiagram
 	Sprint ..> Project : project
 	Worklog ..> Member : member
 	WorklogEntry ..> Task : task
+	WorkSlot ..> Task : task
 	Milestone ..> Epic : epic
 	Allocation ..> Member : member
 ```
@@ -372,6 +382,7 @@ classDiagram
 	PmView <|-- HealthView
 	PmView <|-- MemberDashboardView
 	PmView <|-- SprintView
+	PmView <|-- WorkCalendarView
 	ItemView <|-- GuideView
 	ItemView <|-- ToolbarView
 
@@ -399,6 +410,7 @@ classDiagram
 	MonthTasksPanel *-- Panel : ガント・カンバン・WBS を包む
 	MemberDashboardView ..> MemberPanelsModal : 部品を選ぶ
 	WorklogPanel ..> WorklogGridModal : 押すと入力フォームを開く
+	WorkCalendarView ..> WorkSlotModal : 押す・ドラッグで開く
 	WbsPanel *-- WbsDrag : 行のドラッグで番号を入れ替え
 	GanttPanel *-- WbsDrag
 	ProjectStatusView *-- WbsDrag
@@ -420,6 +432,7 @@ classDiagram
 	FormModal <|-- ChecklistModal
 	FormModal <|-- AllocationMatrixModal
 	Modal <|-- WorklogGridModal
+	FormModal <|-- WorkSlotModal
 	WorklogGridModal *-- WorklogGridDraft : 保存前・保存済みの値
 	Modal <|-- NewNoteModal
 	Modal <|-- CopyProjectModal
@@ -592,4 +605,30 @@ sequenceDiagram
 			E-->>M: true（画面を閉じる）
 		end
 	end
+```
+
+### 2.5 作業カレンダーでの作業時間の保存（設計書 9.17）
+
+```mermaid
+sequenceDiagram
+	actor U as 利用者
+	participant V as WorkCalendarView
+	participant M as WorkSlotModal
+	participant C as workSlot.ts
+	participant F as forms/workSlots.ts
+	participant O as Vault（vault.process）
+	participant S as VaultStore
+
+	U->>V: 空いた所をドラッグ／枠を押す
+	V->>M: 開く（日付・時刻・同じ日のほかの作業時間）
+	U->>M: 保存
+	M->>F: validateSlot（刻み・前後・重なり）
+	M->>C: saveWorkSlot(member, original, next)
+	C->>O: process（作業ログのノート。無ければ作る）
+	O->>F: slotEdits（作業時間の表の1行だけ）
+	O->>F: worklogActualChanges（その日・タスクの合計）
+	O->>F: worklogGridEdits（作業ログの実績）
+	O-->>S: ファイルの変更
+	S-->>V: updated で描き直す
+	Note over U,V: 枠を上下に動かす・下の端を動かすときは、入力画面を出さずに確かめて保存する
 ```

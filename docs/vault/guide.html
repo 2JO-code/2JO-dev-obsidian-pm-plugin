@@ -602,6 +602,7 @@ footer{margin-top:56px;color:var(--muted);font-size:13px}
     <a href="#v-gantt"><b>WBS</b><small>プロジェクト → エピック → タスクの階層と日程</small></a>
     <a href="#v-gantt"><b>ガントチャート</b><small>日程の棒グラフ</small></a>
     <a href="#v-log"><b>作業ログ</b><small>タスクごと・日ごとの予定と実績（見るだけ）</small></a>
+    <a href="#v-calendar"><b>作業カレンダー</b><small>1週間の作業時間を時刻で置く。合計が実績になる</small></a>
     <a href="#v-member"><b>メンバー状況</b><small>メンバーごとの負荷（全プロジェクトの合計）</small></a>
     <a href="#v-mydash"><b>メンバーダッシュボード</b><small>1人の、その月の案件とタスク</small></a>
     <a href="#v-project"><b>プロジェクト状況</b><small>1つのプロジェクトの概要・グラフ・タスク・配分</small></a>
@@ -719,6 +720,46 @@ footer{margin-top:56px;color:var(--muted);font-size:13px}
     <li>担当者以外も記録したタスクは、下に人ごとの行が出ます。「日の合計」は画面の下に残ります</li>
     <li>「記録の無い担当タスクも表示」「完了・停止したタスクも含める」で並ぶタスクを増やせます</li>
     <li>タスクの名前や日の欄を押すと、その条件で「作業ログを入力」が開きます。人ごとの行があるタスクは、人の行を押します</li>
+  </ul>
+
+  <h3 id="v-calendar">作業カレンダー</h3>
+  <p>1人の1週間を、横に日付・縦に時刻で並べ、<strong>何時から何時まで何をしたか</strong>を枠で置く画面です。置いた時間の合計は、その日・そのタスクの作業ログの<strong>実績</strong>になります。</p>
+  <figure class="fig">
+    <svg class="d" viewBox="0 0 680 230" style="min-width:540px" role="img" aria-label="作業カレンダーの見本。横に月曜から金曜、縦に9時から13時。枠にタスク名と時刻が出る">
+      <text class="t-m" x="14" y="56">9:00</text>
+      <text class="t-m" x="8" y="101">10:00</text>
+      <text class="t-m" x="8" y="146">11:00</text>
+      <text class="t-m" x="8" y="191">12:00</text>
+      <text class="t-b" x="80" y="28">11/9（月） 3h</text>
+      <text class="t-b" x="200" y="28">11/10（火）</text>
+      <text class="t-b" x="320" y="28">11/11（水） 1.5h</text>
+      <text class="t-b" x="440" y="28">11/12（木）</text>
+      <text class="t-b" x="560" y="28">11/13（金）</text>
+      <line class="grid" x1="60" y1="52" x2="680" y2="52"/>
+      <line class="grid" x1="60" y1="97" x2="680" y2="97"/>
+      <line class="grid" x1="60" y1="142" x2="680" y2="142"/>
+      <line class="grid" x1="60" y1="187" x2="680" y2="187"/>
+      <rect class="box-a" x="64" y="54" width="112" height="86" rx="4"/>
+      <text x="72" y="74">モデリング</text>
+      <text class="t-s" x="72" y="92">9:00〜11:00</text>
+      <rect class="box-a" x="64" y="145" width="112" height="40" rx="4"/>
+      <text x="72" y="165">打合せ資料</text>
+      <text class="t-s" x="72" y="180">11:00〜12:00</text>
+      <rect class="box-a" x="304" y="99" width="112" height="64" rx="4"/>
+      <text x="312" y="119">レビュー</text>
+      <text class="t-s" x="312" y="137">10:00〜11:30</text>
+      <rect class="box" x="424" y="54" width="112" height="44" rx="4" stroke-dasharray="4 3"/>
+      <text class="t-s" x="432" y="80">ドラッグで足す</text>
+    </svg>
+    <figcaption>作業カレンダー（見本）。見出しの数字はその日の合計</figcaption>
+  </figure>
+  <ul>
+    <li>上の欄で<strong>メンバー</strong>と週を選びます。ほかの人の分も見て、直せます</li>
+    <li><strong>足す</strong>：空いている所をドラッグ（押すだけなら1時間）→ タスク・時刻・メモを選んで保存。選べるのは、その人の担当の終わっていないタスクです</li>
+    <li><strong>直す</strong>：枠を押すと編集・削除。枠を上下に動かすと時刻が、枠の下の端を動かすと長さが変わります（同じ日の中だけ）</li>
+    <li>時刻は15分刻みです。同じ人の時間は重ねられません</li>
+    <li>「表示」で見る時刻の範囲（初めは9〜18時）、「休日も表示」で土日・休日の列も出せます</li>
+    <li>ここで置いた時間は<strong>実績だけ</strong>です。予定は「作業ログを入力」で入れます。作業ログの入力で実績を手で直しても、その日の作業時間を変えると合計で上書きされます</li>
   </ul>
 
   <h3 id="v-member">メンバー状況</h3>

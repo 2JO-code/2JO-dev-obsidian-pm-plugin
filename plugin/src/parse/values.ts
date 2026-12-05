@@ -36,6 +36,14 @@ export function parseHours(value: string): number | null {
 	return Number.isFinite(hours) && Number.isInteger(hours * 4) ? hours : null;
 }
 
+/** 時刻 `H:MM` を0時からの分にする。15分刻み・0:00〜24:00 でなければ null */
+export function parseClock(value: string): number | null {
+	const m = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+	if (!m) return null;
+	const minutes = Number(m[1]) * 60 + Number(m[2]);
+	return Number(m[2]) < 60 && minutes % 15 === 0 && minutes <= 24 * 60 ? minutes : null;
+}
+
 /** リンクか ID から ID を取り出す。種類が違えば null（設計書 7章） */
 export function parseLinkId(value: string, type?: NoteType): NoteId | null {
 	const text = value.trim();

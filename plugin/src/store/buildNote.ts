@@ -12,7 +12,7 @@ import {
 	type Task,
 	type Worklog,
 } from '../model';
-import { parseAllocations, parseMilestones, parsePersonalHolidays, parseWorklogEntries, type TableProblem } from '../parse/bodyTables';
+import { parseAllocations, parseMilestones, parsePersonalHolidays, parseWorklogEntries, parseWorkSlots, type TableProblem } from '../parse/bodyTables';
 import { Coercer, TYPE_LABEL } from './coerce';
 
 export type AnyNote = Project | Epic | Task | Member | Sprint | Worklog;
@@ -187,7 +187,10 @@ export function buildNote(src: NoteSource): NoteRecord | null {
 			const entries = parseWorklogEntries(src.content ?? '', parsed.month);
 			if (!entries.found) report('「## 作業ログ」の表がありません');
 			reportTable(entries.problems, 'worklog');
-			record.note = { ...base, type: 'worklog', member: parsed.member, month: parsed.month, entries: entries.rows };
+			// 作業時間の表は無くてもよい。直す画面は作業カレンダーなので、直すボタンは出さない
+			const slots = parseWorkSlots(src.content ?? '', parsed.month);
+			reportTable(slots.problems);
+			record.note = { ...base, type: 'worklog', member: parsed.member, month: parsed.month, entries: entries.rows, slots: slots.rows };
 			break;
 		}
 	}

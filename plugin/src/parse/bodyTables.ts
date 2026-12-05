@@ -1,6 +1,6 @@
-import type { Allocation, Milestone, PersonalHoliday, SubtaskCount, WorklogEntry, YearMonth } from '../model';
+import type { Allocation, Milestone, PersonalHoliday, SubtaskCount, WorklogEntry, WorkSlot, YearMonth } from '../model';
 import { findTableUnderHeading, normalizeLabel, type RawTable, type RawTableRow } from './markdownTable';
-import { isIsoDate, isYearMonth, parseHours, parseLinkId } from './values';
+import { isIsoDate, isYearMonth, parseClock, parseHours, parseLinkId } from './values';
 
 /** 表の読み取りで見つかった問題 */
 export interface TableProblem {
@@ -25,6 +25,10 @@ export const TABLE_SPEC = {
 		columns: { date: '日付', task: 'タスク', planned: '予定(h)', actual: '実績(h)', memo: 'メモ' },
 	},
 	holidays: { heading: '個人休日', columns: { date: '日付', memo: 'メモ' } },
+	slots: {
+		heading: '作業時間',
+		columns: { date: '日付', start: '開始', end: '終了', task: 'タスク', memo: 'メモ' },
+	},
 } as const;
 
 type Columns = Record<string, string>;
@@ -120,6 +124,27 @@ export function parseWorklogEntries(text: string, month: YearMonth): TableResult
 		if (actual === null) problems.push({ line, message: `作業ログの実績が0.25刻みの数値ではありません: ${get('actual')}` });
 		if (!ok) return null;
 		return { line, date, task, planned, actual, memo: get('memo') };
+	});
+}
+
+/**
+ * 作業ログの作業時間の表を読む（作業カレンダー。設計書 9.17）。表が無くてもよい
+ * @param month 対象月。月の外の行は読み飛ばす
+ */
+export function parseWorkSlots(text: string, month: YearMonth): TableResult<WorkSlot> {
+	return readTable(text, TABLE_SPEC.slots, ['date', 'start', 'end', 'task'], (get, { line }, problems) => {
+		const date = get('date');
+		const task = parseLinkId(get('task'), 'task');
+		const start = parseClock(get('start'));
+		const end = parseClock(get('end'));
+		if (!isIsoDate(date)) problems.push({ line, message: `作業時間の日付が YYYY-MM-DD ではありません: ${date}` });
+		else if (!date.startsWith(`${month}-`)) problems.push({ line, message: `作業時間の日付が対象月（${month}）の外です: ${date}` });
+		if (!task) problems.push({ line, message: `作業時間のタスクがタスクへのリンクではありません: ${get('task')}` });
+		if (start === null) problems.push({ line, message: `作業時間の開始が15分刻みの時刻（例：9:30）ではありません: ${get('start')}` });
+		if (end === null) problems.push({ line, message: `作業時間の終了が15分刻みの時刻（例：12:00）ではありません: ${get('end')}` });
+		else if (start !== null && end <= start) problems.push({ line, message: `作業時間の終了が開始より後ではありません: ${get('start')}〜${get('end')}` });
+		if (!isIsoDate(date) || !date.startsWith(`${month}-`) || !task || start === null || end === null || end <= start) return null;
+		return { line, date, start: get('start').trim(), end: get('end').trim(), task, memo: get('memo') };
 	});
 }
 

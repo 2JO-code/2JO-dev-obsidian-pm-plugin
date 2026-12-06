@@ -193,9 +193,9 @@ function projectSection(s: ProjectStatus, title: string, name: (id: NoteId) => s
 		['責任者', project.manager ? name(project.manager) : '—'],
 		['期間', period(project)],
 		['見込みの期間', s.span ? `${s.span.start} 〜 ${s.span.end}${late ? '（期限日より後に終わる見込み）' : ''}` : '—', late ? 'error' : undefined],
-		['進捗率', s.progress.ratio === null ? '対象のタスクなし' : `${pct(s.progress)}（完了 ${s.progress.done} ／ 対象 ${s.progress.total} 件）`],
+		['進捗率', s.progress.hidden ? '出さない設定' : s.progress.ratio === null ? '対象のタスクなし' : `${pct(s.progress)}（完了 ${s.progress.done} ／ 対象 ${s.progress.total} 件）`],
 		['工数', `見積 ${hoursText(s.workload.estimate)}h ／ 予定 ${hoursText(s.workload.planned)}h ／ 実績 ${hoursText(s.workload.actual)}h`],
-		['警告', s.warnings.length === 0 ? 'なし' : `${s.warnings.length} 件（${warningSummary(s.warnings)}）`, s.warnings.length > 0 ? 'error' : undefined],
+		['警告', project.hideProgress ? '出さない設定' : s.warnings.length === 0 ? 'なし' : `${s.warnings.length} 件（${warningSummary(s.warnings)}）`, s.warnings.length > 0 ? 'error' : undefined],
 	];
 	const parts: string[] = [];
 	parts.push(`<section id="${anchor(project.id)}"><h2>${kind('project')}${e(title)}</h2>`);

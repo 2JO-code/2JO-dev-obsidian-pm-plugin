@@ -4,7 +4,7 @@ import { openNewNoteModal } from '../commands/createNote';
 import { openAllocationEditor, openMilestoneEditor } from '../commands/editProjectTables';
 import { openEpicForm, openProjectForm, openTaskForm } from '../commands/editTask';
 import { openWorklogModal } from '../commands/worklog';
-import { hasActiveAssignee } from '../forms/worklogGrid';
+import { hasActiveAssignee, indirectProjects } from '../forms/worklogGrid';
 import { findStatus } from '../config/status';
 import { EMPTY_FILTER, type ViewFilter } from '../calc/filter';
 import { cellKey, projectStatus, type ProjectStatus } from '../calc/projectStatus';
@@ -158,11 +158,11 @@ export class ProjectStatusView extends PmView {
 			s.span ? `${s.span.start} 〜 ${s.span.end}${late ? '（期限日より後に終わる見込み）' : ''}` : '—',
 			late ? 'pm-text-error' : undefined,
 		);
-		const progress = item('進捗率', s.progress.ratio === null ? '対象のタスクなし' : '');
+		const progress = item('進捗率', s.progress.hidden ? '出さない設定' : s.progress.ratio === null ? '対象のタスクなし' : '');
 		if (s.progress.ratio !== null) progressBar(progress, s.progress);
 		const { estimate, planned, actual } = s.workload;
 		item('工数', `見積 ${hoursText(estimate)}h ／ 予定 ${hoursText(planned)}h ／ 実績 ${hoursText(actual)}h`);
-		const warnings = item('警告', s.warnings.length === 0 ? 'なし' : `${s.warnings.length} 件 `);
+		const warnings = item('警告', project.hideProgress ? '出さない設定' : s.warnings.length === 0 ? 'なし' : `${s.warnings.length} 件 `);
 		warningLink(this.app, warnings, s.warnings, { project: project.id }, () => this.showAllocation());
 	}
 
@@ -173,8 +173,10 @@ export class ProjectStatusView extends PmView {
 		head.createEl('h4', { text: '進捗グラフ' });
 		const { charts } = this;
 		checkbox(head, '工数の累積', charts.burnup, (on) => this.setCharts({ ...charts, burnup: on }));
-		checkbox(head, '進捗率', charts.progress, (on) => this.setCharts({ ...charts, progress: on }));
-		if (!charts.burnup && !charts.progress) return;
+		// 進捗率を出さないプロジェクトは進捗率のグラフも出さない
+		const showProgress = charts.progress && project.hideProgress !== true;
+		if (project.hideProgress !== true) checkbox(head, '進捗率', charts.progress, (on) => this.setCharts({ ...charts, progress: on }));
+		if (!charts.burnup && !showProgress) return;
 		const result = burnup(ctx, project);
 		if (!result) {
 			section.createDiv({ cls: 'pm-view-empty', text: '作業ログも日付もないため、グラフを描けません' });
@@ -188,7 +190,7 @@ export class ProjectStatusView extends PmView {
 			renderBurnup(cell, result, ctx.today);
 		}
 		// 進捗率のグラフ。期間は工数の累積とそろえ、並べて見比べられるようにする
-		if (charts.progress) {
+		if (showProgress) {
 			const cell = pair.createDiv({ cls: 'pm-burnup-cell' });
 			cell.createEl('h5', { cls: 'pm-burnup-title', text: '進捗率（予定と今日の実績）' });
 			renderProgress(cell, progressPlan(ctx, project, result), result, ctx.today);
@@ -324,7 +326,7 @@ export class ProjectStatusView extends PmView {
 				cell: (tr, row) => {
 					const td = tr.createEl('td');
 					const button = rowButton(td, '＋工数', () => openWorklogModal(this.plugin, row.task));
-					if (!hasActiveAssignee(row.task, this.plugin.store.index.members())) {
+					if (!hasActiveAssignee(row.task, this.plugin.store.index.members(), indirectProjects(this.plugin.store.index.projects({ includeArchived: true })))) {
 						button.disabled = true;
 						button.title = '担当者がいないため、作業ログを入力できません';
 					}

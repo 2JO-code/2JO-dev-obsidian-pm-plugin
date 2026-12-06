@@ -2,6 +2,7 @@ import { ButtonComponent, Notice, TextComponent } from 'obsidian';
 import { compareJa } from '../calc/compare';
 import { firstDayOf, lastDayOf } from '../calc/dates';
 import { isReadable } from '../forms/formValues';
+import { canRecord, indirectProjects } from '../forms/worklogGrid';
 import { missingLabel } from '../calc/format';
 import { worklogEdits, worklogRows, type WorklogRow } from '../forms/worklogTable';
 import { labelOf } from '../health/labels';
@@ -46,8 +47,9 @@ export async function openWorklogEditor(plugin: ProjectManagerPlugin, path: stri
 		if (value === '') return '選んでください';
 		return isReadable(value, 'task') && title(value) !== '' ? title(value) : missingLabel(value, 'task');
 	};
-	// 選べるのはそのメンバーの担当タスクだけ（設計書 4.7）
-	const tasks = index.tasks().filter((t) => t.assignees.includes(member)).sort((a, b) => compareJa(taskLabel(a), taskLabel(b)));
+	// 選べるのはそのメンバーの担当タスクと間接業務のタスクだけ（設計書 4.7）
+	const indirect = indirectProjects([...projects.values()]);
+	const tasks = index.tasks().filter((t) => canRecord(t, member, indirect)).sort((a, b) => compareJa(taskLabel(a), taskLabel(b)));
 
 	new TableEditModal<WorklogRow>(plugin.app, {
 		title: `作業ログを編集（${labelOf(path, index).title}）`,

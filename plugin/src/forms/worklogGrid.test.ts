@@ -10,6 +10,8 @@ import {
 	cellHours,
 	defaultWorklogMember,
 	hasActiveAssignee,
+	canRecord,
+	indirectProjects,
 	assignedTaskIds,
 	filterGridTasks,
 	gridChanges,
@@ -234,9 +236,9 @@ describe('defaultWorklogMember', () => {
 
 describe('assignedTaskIds', () => {
 	const tasks = [
-		{ id: T1, assignees: [U1] },
-		{ id: T2, assignees: [U1, U2] },
-		{ id: T3, assignees: [U2] },
+		{ id: T1, assignees: [U1], project: 'PJT-a' },
+		{ id: T2, assignees: [U1, U2], project: 'PJT-a' },
+		{ id: T3, assignees: [U2], project: 'PJT-b' },
 	];
 	const isOpen = (id: string) => id !== T2;
 
@@ -247,6 +249,13 @@ describe('assignedTaskIds', () => {
 	it('完了・停止も含める', () => {
 		expect(assignedTaskIds(tasks, U1, isOpen, true)).toEqual([T1, T2]);
 		expect(assignedTaskIds(tasks, U2, isOpen, true)).toEqual([T2, T3]);
+	});
+
+	it('間接業務のプロジェクトのタスクは担当でなくても入れる', () => {
+		const indirect = indirectProjects([{ id: 'PJT-a' }, { id: 'PJT-b', indirect: true }]);
+		expect(assignedTaskIds(tasks, U1, isOpen, false, indirect)).toEqual([T1, T3]);
+		expect(canRecord({ assignees: [], project: 'PJT-b' }, U1, indirect)).toBe(true);
+		expect(canRecord({ assignees: [], project: 'PJT-a' }, U1, indirect)).toBe(false);
 	});
 });
 
@@ -291,12 +300,16 @@ describe('hasActiveAssignee', () => {
 		{ id: 'USER-a', active: true },
 		{ id: 'USER-b', active: false },
 	];
+	const p = 'PJT-a';
 	it('在籍の担当者がいれば true', () => {
-		expect(hasActiveAssignee({ assignees: ['USER-a'] }, members)).toBe(true);
+		expect(hasActiveAssignee({ assignees: ['USER-a'], project: p }, members)).toBe(true);
 	});
 	it('担当者がいない・在籍していなければ false', () => {
-		expect(hasActiveAssignee({ assignees: [] }, members)).toBe(false);
-		expect(hasActiveAssignee({ assignees: ['USER-b'] }, members)).toBe(false);
-		expect(hasActiveAssignee({ assignees: ['USER-x'] }, members)).toBe(false);
+		expect(hasActiveAssignee({ assignees: [], project: p }, members)).toBe(false);
+		expect(hasActiveAssignee({ assignees: ['USER-b'], project: p }, members)).toBe(false);
+		expect(hasActiveAssignee({ assignees: ['USER-x'], project: p }, members)).toBe(false);
+	});
+	it('間接業務のタスクは、在籍者がいれば担当者がいなくても true', () => {
+		expect(hasActiveAssignee({ assignees: [], project: p }, members, new Set([p]))).toBe(true);
 	});
 });

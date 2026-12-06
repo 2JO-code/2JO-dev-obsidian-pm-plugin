@@ -44,6 +44,23 @@ export class ProjectFormModal extends FormModal {
 		dateSetting(contentEl, '開始日', '任意', form.start, (v) => (form.start = v));
 		dateSetting(contentEl, '期限日', '任意', form.due, (v) => (form.due = v), options.calendar);
 		memberSetting(contentEl, '責任者', '任意。1人', options.members, form.manager, (v) => (form.manager = v));
+		new Setting(contentEl)
+			.setName('間接業務')
+			.setDesc('会議・事務など。タスクは担当者でなくても、在籍者全員が作業ログ・作業カレンダーに入れられます')
+			.addToggle((t) =>
+				t.setValue(form.indirect).onChange((v) => {
+					form.indirect = v;
+					// 間接業務にしたら、初めは進捗率・警告を出さない
+					if (v && !form.hideProgress) {
+						form.hideProgress = true;
+						this.render();
+					}
+				}),
+			);
+		new Setting(contentEl)
+			.setName('進捗率・警告を出さない')
+			.setDesc('このプロジェクトと配下のエピック・タスクの進捗率と警告（期限超過・工数超過・配分超過など）を出しません。メンバーの負荷の警告は出ます')
+			.addToggle((t) => t.setValue(form.hideProgress).onChange((v) => (form.hideProgress = v)));
 
 		this.footer(
 			() => void this.save(),

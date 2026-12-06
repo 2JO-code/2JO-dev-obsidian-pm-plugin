@@ -1,6 +1,6 @@
 import { addDays } from './dates';
 import { gridKey } from './worklogCells';
-import type { IsoDate, NoteId, Worklog, WorkSlot } from '../model';
+import type { IsoDate, NoteId, Worklog, WorklogEntry, WorkSlot } from '../model';
 import { field, parseClock } from '../parse/values';
 
 /** 作業カレンダー（列＝週の日、行＝時刻）の値と並べ方（設計書 9.17, 11.25） */
@@ -120,5 +120,85 @@ export function slotLanes(slots: readonly Pick<WorkSlot, 'start' | 'end'>[]): { 
 		groupEnd = Math.max(groupEnd, s.end);
 	}
 	close();
+	return result;
+}
+
+/** 作業ログの実績と作業時間の合計がずれている日・タスク(h) */
+export interface SlotMismatch {
+	date: IsoDate;
+	task: NoteId;
+	actual: number;
+	slotted: number;
+}
+
+/** 0.25h 刻みの値として同じか */
+function sameHours(a: number, b: number): boolean {
+	return Math.abs(a - b) < 1e-9;
+}
+
+/** 日付・タスクごとの作業ログの実績(h)の合計。キーは作業ログのマスと同じ */
+function actualByKey(entries: readonly Pick<WorklogEntry, 'date' | 'task' | 'actual'>[], dates: ReadonlySet<IsoDate>): Map<string, { date: IsoDate; task: NoteId; hours: number }> {
+	const sums = new Map<string, { date: IsoDate; task: NoteId; hours: number }>();
+	for (const e of entries) {
+		if (!dates.has(e.date)) continue;
+		const key = gridKey(e.date, e.task);
+		const sum = sums.get(key) ?? { date: e.date, task: e.task, hours: 0 };
+		sum.hours += e.actual;
+		sums.set(key, sum);
+	}
+	return sums;
+}
+
+/**
+ * 作業ログの実績と作業時間の合計が合わない日・タスク（設計書 11.25）。日付・タスクの順
+ * @param entries そのメンバーの作業ログの行
+ * @param slots そのメンバーの作業時間
+ */
+export function slotMismatches(entries: readonly Pick<WorklogEntry, 'date' | 'task' | 'actual'>[], slots: readonly WorkSlot[], dates: readonly IsoDate[]): SlotMismatch[] {
+	const days = new Set(dates);
+	const actuals = actualByKey(entries, days);
+	const slotted = slotHoursByKey(slots.filter((s) => days.has(s.date)));
+	const keys = new Map<string, { date: IsoDate; task: NoteId }>();
+	for (const [key, a] of actuals) keys.set(key, a);
+	for (const s of slots) if (days.has(s.date)) keys.set(gridKey(s.date, s.task), { date: s.date, task: s.task });
+	const result: SlotMismatch[] = [];
+	for (const [key, { date, task }] of keys) {
+		const actual = actuals.get(key)?.hours ?? 0;
+		const hours = slotted.get(key) ?? 0;
+		if (!sameHours(actual, hours)) result.push({ date, task, actual, slotted: hours });
+	}
+	return result.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.task < b.task ? -1 : a.task > b.task ? 1 : 0));
+}
+
+/** 作業時間を変えたとき、作業ログの実績が作業時間の合計で上書きされる日・タスク */
+export interface OverwrittenActual {
+	date: IsoDate;
+	task: NoteId;
+	/** 今の作業ログの実績(h) */
+	from: number;
+	/** 書いたあとの実績＝作業時間の合計(h) */
+	to: number;
+}
+
+/**
+ * 作業時間を変えると、作業時間とずれていた作業ログの実績が変わる日・タスク（設計書 9.17）。
+ * ずれていなかったもの（作業時間どおりの実績）は、作業時間に合わせて変わるだけなので含めない
+ * @param before 変える前の作業時間、after 変えたあとの作業時間
+ */
+export function overwrittenActuals(entries: readonly Pick<WorklogEntry, 'date' | 'task' | 'actual'>[], before: readonly WorkSlot[], after: readonly WorkSlot[], dates: readonly IsoDate[], tasks: readonly NoteId[]): OverwrittenActual[] {
+	const days = new Set(dates);
+	const actuals = actualByKey(entries, days);
+	const sumBefore = slotHoursByKey(before.filter((s) => days.has(s.date)));
+	const sumAfter = slotHoursByKey(after.filter((s) => days.has(s.date)));
+	const result: OverwrittenActual[] = [];
+	for (const date of days) {
+		for (const task of new Set(tasks)) {
+			const key = gridKey(date, task);
+			const from = actuals.get(key)?.hours ?? 0;
+			const to = sumAfter.get(key) ?? 0;
+			if (sameHours(from, sumBefore.get(key) ?? 0) || sameHours(from, to)) continue;
+			result.push({ date, task, from, to });
+		}
+	}
 	return result;
 }

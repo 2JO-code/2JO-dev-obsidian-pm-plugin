@@ -7,6 +7,7 @@ import { gridMove, isGridKey, type GridPos } from '../forms/gridMove';
 import { WorklogGridDraft } from '../forms/worklogGridDraft';
 import {
 	assignedTaskIds,
+	canRecord,
 	changesByMonth,
 	filterGridTasks,
 	gridTaskIds,
@@ -54,6 +55,8 @@ export interface WorklogGridOptions {
 	members: readonly Member[];
 	/** 足せるタスク（アーカイブ外） */
 	tasks: readonly Task[];
+	/** 間接業務のプロジェクト。そのタスクは担当でなくても入れられる */
+	indirect: ReadonlySet<NoteId>;
 	/** アーカイブ内も含めてタスクを探す */
 	taskOf: (id: NoteId) => Task | undefined;
 	/** 担当なら最初から並べる未完了のタスクか */
@@ -332,6 +335,7 @@ export class WorklogGridModal extends Modal {
 				return !!t && this.options.isOpen(t);
 			},
 			this.showFinished,
+			this.options.indirect,
 		);
 		const ids = gridTaskIds([assigned, tasksWithHours(base), this.draft.editedTasks(member), this.openedTask(member)], (id) => id);
 		this.allTasks = filterGridTasks(ids, this.filterInfo, this.gridFilter);
@@ -510,7 +514,7 @@ export class WorklogGridModal extends Modal {
 	/** 開いたときのタスク。担当のときだけ行に出す（担当でないタスクには入力しない。設計書 4.3） */
 	private openedTask(member: NoteId): NoteId[] {
 		const { task } = this.options;
-		return task?.assignees.includes(member) ? [task.id] : [];
+		return task && canRecord(task, member, this.options.indirect) ? [task.id] : [];
 	}
 
 	private totalRow(body: HTMLElement): void {

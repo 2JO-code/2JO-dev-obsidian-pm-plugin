@@ -16,6 +16,8 @@ const form = (overrides: Partial<ProjectForm> = {}): ProjectForm => ({
 	start: '',
 	due: '',
 	manager: '',
+	indirect: false,
+	hideProgress: false,
 	...overrides,
 });
 
@@ -52,13 +54,22 @@ describe('projectFormToUpdate', () => {
 			start: null,
 			due: '2027-03-31',
 			manager: `[[${USER}]]`,
+			indirect: false,
+			hide_progress: false,
 		});
+	});
+
+	it('間接業務と、進捗率・警告を出さないを読み書きする', () => {
+		expect(projectFormFromFrontmatter({ indirect: true, hide_progress: true })).toMatchObject({ indirect: true, hideProgress: true });
+		expect(projectFormFromFrontmatter({})).toMatchObject({ indirect: false, hideProgress: false });
+		const { update } = projectFormToUpdate(form({ indirect: true, hideProgress: true }), statuses);
+		expect(update).toMatchObject({ indirect: true, hide_progress: true });
 	});
 
 	it('書き込むと、ほかのキーは残り、キーは決めた順になる', () => {
 		const fm: Record<string, unknown> = { manager: `[[${USER}]]`, memo: 'x', type: 'project', due: '2027-01-01' };
 		applyFrontmatter(fm, 'project', projectFormToUpdate(form(), statuses).update);
-		expect(Object.keys(fm)).toEqual(['type', 'title', 'aliases', 'case_id', 'official_name', 'status', 'start', 'due', 'manager', 'memo']);
+		expect(Object.keys(fm)).toEqual(['type', 'title', 'aliases', 'case_id', 'official_name', 'status', 'start', 'due', 'manager', 'indirect', 'hide_progress', 'memo']);
 		expect(fm.manager).toBeNull();
 		expect(fm.due).toBeNull();
 		expect(fm.memo).toBe('x');

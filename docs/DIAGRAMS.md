@@ -623,7 +623,13 @@ sequenceDiagram
 	V->>M: 開く（日付・時刻・同じ日のほかの作業時間）
 	U->>M: 保存
 	M->>F: validateSlot（刻み・前後・重なり）
-	M->>C: saveWorkSlot(member, original, next)
+	M->>V: save（書く前に確かめる）
+	V->>V: overwrittenActuals（作業時間とずれていた実績が変わるか）
+	opt 変わる実績がある
+		V->>U: 確認（前と後の実績）
+		U-->>V: 上書きする／キャンセル（入力画面に戻る）
+	end
+	V->>C: saveWorkSlot(member, original, next)
 	C->>O: process（作業ログのノート。無ければ作る）
 	O->>F: slotEdits（作業時間の表の1行だけ）
 	O->>F: worklogActualChanges（変えた日・タスクの合計）

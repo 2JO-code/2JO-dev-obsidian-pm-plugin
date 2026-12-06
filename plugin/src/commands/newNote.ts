@@ -66,7 +66,7 @@ export function planNewNote(
 			const officialName = input.officialName.trim();
 			if (caseId === '') throw new Error('案件IDを入力してください');
 			if (officialName === '') throw new Error('正式案件名を入力してください');
-			frontmatter = { ...base, case_id: caseId, official_name: officialName, status: firstStatus('project') };
+			frontmatter = { ...base, case_id: caseId, official_name: officialName, status: firstStatus('project'), indirect: false, hide_progress: false };
 			body = `${emptyTable(TABLE_SPEC.milestones)}\n\n${emptyTable(TABLE_SPEC.allocations)}\n`;
 			break;
 		}

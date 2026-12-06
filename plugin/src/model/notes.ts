@@ -23,6 +23,10 @@ export interface Project extends TitledNote {
 	start?: IsoDate;
 	due?: IsoDate;
 	manager?: NoteId;
+	/** 間接業務のプロジェクト。タスクは在籍者全員が作業ログ・作業時間に入れられる（要件 3.5） */
+	indirect?: boolean;
+	/** 進捗率と警告を出さない（配下のエピック・タスクも。要件 4.3, 4.4） */
+	hideProgress?: boolean;
 	milestones: Milestone[];
 	allocations: Allocation[];
 }

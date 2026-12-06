@@ -22,9 +22,14 @@ export interface CountProgress {
 	done: number;
 	/** 分母（停止系を除く） */
 	total: number;
-	/** 0〜1。対象が無ければ null */
+	/** 0〜1。対象が無いか、出さないなら null */
 	ratio: number | null;
+	/** プロジェクトの設定で進捗率を出さない（要件 4.3） */
+	hidden?: true;
 }
+
+/** 進捗率を出さないときの値 */
+export const HIDDEN_PROGRESS: CountProgress = { done: 0, total: 0, ratio: null, hidden: true };
 
 /** 件数ベースの進捗率。停止系は分母から除き、設定に無いステータスは未完了として数える（要件4.3, 4.8） */
 export function countProgress(tasks: readonly Task[], statuses: readonly StatusDef[]): CountProgress {

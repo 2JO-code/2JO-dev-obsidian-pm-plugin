@@ -143,6 +143,8 @@ export const ITEM_LABELS: Readonly<Record<Exclude<NoteType, 'worklog'>, Readonly
 		start: '開始日',
 		due: '期限日',
 		manager: '責任者',
+		indirect: '間接業務',
+		hide_progress: '進捗率・警告を出さない',
 	},
 	sprint: {
 		title: 'スプリント名',

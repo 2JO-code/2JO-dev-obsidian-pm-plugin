@@ -12,6 +12,10 @@ export interface ProjectForm {
 	start: string;
 	due: string;
 	manager: NoteId;
+	/** 間接業務のプロジェクト */
+	indirect: boolean;
+	/** 進捗率と警告を出さない */
+	hideProgress: boolean;
 }
 
 /** frontmatter からフォームの初期値を作る。読めない責任者は消さずに残す（設計書 4.5） */
@@ -24,6 +28,8 @@ export function projectFormFromFrontmatter(fm: Record<string, unknown>): Project
 		start: text(fm.start),
 		due: text(fm.due),
 		manager: link(fm.manager, 'user'),
+		indirect: fm.indirect === true,
+		hideProgress: fm.hide_progress === true,
 	};
 }
 
@@ -64,6 +70,8 @@ export function projectFormToUpdate(form: ProjectForm, statuses: readonly Status
 		start,
 		due,
 		manager: form.manager ? linkValue(form.manager, 'user') : undefined,
+		indirect: form.indirect,
+		hide_progress: form.hideProgress,
 	};
 	return { errors, warnings, update: keepFrames(update) };
 }

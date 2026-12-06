@@ -101,6 +101,8 @@ export function buildNote(src: NoteSource): NoteRecord | null {
 				caseId: c.string('case_id', true) ?? '',
 				officialName: c.string('official_name') ?? '',
 				...optional({ start: c.date('start'), due: c.date('due'), manager: c.link('manager', 'user') }),
+				...(c.boolean('indirect') === true ? { indirect: true } : {}),
+				...(c.boolean('hide_progress') === true ? { hideProgress: true } : {}),
 			};
 			const milestones = parseMilestones(src.content ?? '');
 			const allocations = parseAllocations(src.content ?? '');

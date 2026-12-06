@@ -51,17 +51,19 @@ export abstract class FormModal extends Modal {
 			);
 	}
 
-	/** 誤りがあれば表示し、無ければ書き込んで閉じる。知らせることがあれば通知する */
-	protected async submit<T extends FormCheck>(check: () => T, write: (result: T) => Promise<void>): Promise<void> {
+	/** 誤りがあれば表示し、無ければ書き込んで閉じる。知らせることがあれば通知する。write が false なら閉じない */
+	protected async submit<T extends FormCheck>(check: () => T, write: (result: T) => Promise<boolean | void>): Promise<void> {
 		if (this.guard.busy) return;
 		const result = this.checked(check);
 		if (!result) return;
+		let written: boolean | void;
 		try {
-			await this.guard.run(() => write(result));
+			written = await this.guard.run(() => write(result));
 		} catch (e) {
 			notifyError(e, '保存できませんでした');
 			return;
 		}
+		if (written === false) return;
 		this.done(result.warnings);
 	}
 

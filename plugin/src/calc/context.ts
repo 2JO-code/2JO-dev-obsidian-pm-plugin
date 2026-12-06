@@ -64,6 +64,7 @@ export function buildContext(index: VaultIndex, statuses: StatusSets, calendar: 
 	const schedule = computeSchedules(tasks, statuses.task, work, today);
 	const warnings = new Map<NoteId, readonly Warning[]>();
 	const projects = index.projects(all);
+	const projectMap = new Map(projects.map((p) => [p.id, p]));
 	return {
 		index,
 		statuses,
@@ -71,14 +72,16 @@ export function buildContext(index: VaultIndex, statuses: StatusSets, calendar: 
 		summary,
 		allocations: new AllocationSummary(projects, work),
 		schedule,
-		projects: new Map(projects.map((p) => [p.id, p])),
+		projects: projectMap,
 		epics: new Map(epics.map((e) => [e.id, e])),
 		members: new Map(index.members().map((m) => [m.id, m])),
 		byProject: groupByProject(tasks, epics),
 		warningsOf: (task) => {
 			const cached = warnings.get(task.id);
 			if (cached) return cached;
-			const result = taskWarnings(task, statuses.task, summary, today, schedule.schedules.get(task.id));
+			// 進捗率・警告を出さないプロジェクトのタスクは警告なし（要件 4.4）
+			const hidden = projectMap.get(task.project)?.hideProgress === true;
+			const result = hidden ? [] : taskWarnings(task, statuses.task, summary, today, schedule.schedules.get(task.id));
 			warnings.set(task.id, result);
 			return result;
 		},

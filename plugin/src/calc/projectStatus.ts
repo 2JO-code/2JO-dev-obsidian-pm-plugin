@@ -2,7 +2,7 @@ import { findStatus } from '../config/status';
 import type { Epic, IsoDate, Milestone, NoteId, Project, StatusCategory, Task, YearMonth } from '../model';
 import { compareNumeric } from './compare';
 import type { CalcContext } from './context';
-import { countProgress, workload, type CountProgress, type Workload } from './progress';
+import { countProgress, HIDDEN_PROGRESS, workload, type CountProgress, type Workload } from './progress';
 import { allocationWarnings, groupWarnings, type Warning } from './warnings';
 import { isClosed } from './filter';
 
@@ -60,7 +60,8 @@ export interface ProjectStatus extends Status {
 	allocation: AllocationTable;
 }
 
-function status(ctx: CalcContext, tasks: Task[], extra: Warning[] = []): Status {
+/** @param hidden 進捗率と警告を出さない（プロジェクトの設定。要件 4.3, 4.4） */
+function status(ctx: CalcContext, tasks: Task[], extra: Warning[] = [], hidden = false): Status {
 	let span: Status['span'];
 	for (const t of tasks) {
 		const s = ctx.schedule.schedules.get(t.id);
@@ -70,9 +71,9 @@ function status(ctx: CalcContext, tasks: Task[], extra: Warning[] = []): Status 
 	return {
 		...(span ? { span } : {}),
 		tasks,
-		progress: countProgress(tasks, ctx.statuses.task),
+		progress: hidden ? HIDDEN_PROGRESS : countProgress(tasks, ctx.statuses.task),
 		workload: workload(tasks, ctx.summary),
-		warnings: [...tasks.flatMap((t) => ctx.warningsOf(t)), ...extra],
+		warnings: hidden ? [] : [...tasks.flatMap((t) => ctx.warningsOf(t)), ...extra],
 	};
 }
 
@@ -91,6 +92,7 @@ export function projectStatus(ctx: CalcContext, project: Project): ProjectStatus
 		else byEpic.set(key, [t]);
 	}
 	const { schedules } = ctx.schedule;
+	const hidden = project.hideProgress === true;
 	const groupExtra: Warning[] = [];
 	const epicRows: EpicRow[] = epics
 		.sort((a, b) => compareNumeric(a.wbs ?? '￿', b.wbs ?? '￿') || compareNumeric(a.title, b.title))
@@ -99,19 +101,24 @@ export function projectStatus(ctx: CalcContext, project: Project): ProjectStatus
 			const own = byEpic.get(epic.id) ?? [];
 			const extra = groupWarnings({ type: 'epic', id: epic.id, ...(epic.due ? { due: epic.due } : {}) }, category === 'done', own, ctx.statuses.task, schedules);
 			groupExtra.push(...extra);
-			return { epic, ...(category ? { category } : {}), ...status(ctx, own, extra) };
+			return { epic, ...(category ? { category } : {}), ...status(ctx, own, extra, hidden) };
 		});
 	const noEpic = byEpic.get(undefined);
-	if (noEpic) epicRows.push(status(ctx, noEpic));
+	if (noEpic) epicRows.push(status(ctx, noEpic, [], hidden));
 	const projectDue = { type: 'project' as const, id: project.id, ...(project.due ? { due: project.due } : {}) };
 
 	return {
 		project,
-		...status(ctx, tasks, [
-			...allocationWarnings(project, ctx.summary),
-			...groupWarnings(projectDue, isClosed(project, ctx.statuses), tasks, ctx.statuses.task, schedules),
-			...groupExtra,
-		]),
+		...status(
+			ctx,
+			tasks,
+			[
+				...allocationWarnings(project, ctx.summary),
+				...groupWarnings(projectDue, isClosed(project, ctx.statuses), tasks, ctx.statuses.task, schedules),
+				...groupExtra,
+			],
+			hidden,
+		),
 		epics: epicRows,
 		milestones: milestoneRows(project, epicRows, ctx.today),
 		allocation: allocationTable(ctx, project),
@@ -154,7 +161,8 @@ function allocationTable(ctx: CalcContext, project: Project): AllocationTable {
 		const h = ctx.summary.allocation(project.id, month, member);
 		cell.planned = h.planned;
 		cell.actual = h.actual;
-		cell.over = cell.hours !== undefined && h.planned > cell.hours;
+		// 進捗率・警告を出さないプロジェクトは配分超過の印も出さない
+		cell.over = project.hideProgress !== true && cell.hours !== undefined && h.planned > cell.hours;
 		months.add(month);
 		members.add(member);
 	}

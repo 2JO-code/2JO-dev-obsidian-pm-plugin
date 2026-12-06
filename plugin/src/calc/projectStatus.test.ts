@@ -15,7 +15,7 @@ const pjt = project(PJT, {
 		{ line: 9, month: '2026-12', member: USER2, hours: 10 },
 	],
 });
-const index = indexOf([
+const notes = [
 	pjt,
 	project(PJT2),
 	epic('E1', { wbs: '1.10', title: '設計', due: '2026-12-05' }),
@@ -35,7 +35,8 @@ const index = indexOf([
 		['2026-11-04', 'T5', 8, 8],
 	]),
 	worklog(USER2, '2026-10', [['2026-10-30', 'T4', 1, 1]]),
-]);
+];
+const index = indexOf(notes);
 const ctx = buildContext(index, defaultStatusSets(), defaultCalendar(), '2026-11-10');
 const status = projectStatus(ctx, pjt);
 
@@ -114,5 +115,30 @@ describe('buildContext の前もっての計算', () => {
 		expect(ctx.warningsOf(t2)).toBe(ctx.warningsOf(t2));
 		const e1 = status.epics.find((r) => r.epic?.id === 'E1');
 		expect(e1?.warnings.map((w) => w.kind).sort()).toEqual(['overEstimate', 'overdue']);
+	});
+});
+
+describe('進捗率・警告を出さないプロジェクト', () => {
+	const hiddenPjt = { ...pjt, hideProgress: true };
+	const hiddenIndex = indexOf([hiddenPjt, ...notes.filter((n) => n.id !== PJT)]);
+	const hiddenCtx = buildContext(hiddenIndex, defaultStatusSets(), defaultCalendar(), '2026-11-10');
+	const hidden = projectStatus(hiddenCtx, hiddenPjt);
+
+	it('プロジェクトとエピックの進捗率・警告を出さない。工数は出す', () => {
+		expect(hidden.progress).toEqual({ done: 0, total: 0, ratio: null, hidden: true });
+		expect(hidden.warnings).toEqual([]);
+		expect(hidden.workload).toEqual(status.workload);
+		expect(hidden.epics.every((r) => r.progress.hidden === true && r.warnings.length === 0)).toBe(true);
+	});
+
+	it('配下のタスクの警告と、配分表の配分超過の印も出さない', () => {
+		const t2 = hiddenCtx.index.get('T2');
+		expect(t2?.type === 'task' && hiddenCtx.warningsOf(t2)).toEqual([]);
+		expect([...hidden.allocation.cells.values()].some((c) => c.over)).toBe(false);
+	});
+
+	it('ほかのプロジェクトのタスクの警告はそのまま', () => {
+		const t5 = hiddenCtx.index.get('T5');
+		expect(t5?.type === 'task' && hiddenCtx.warningsOf(t5)).toEqual(t5?.type === 'task' && ctx.warningsOf(t5));
 	});
 });

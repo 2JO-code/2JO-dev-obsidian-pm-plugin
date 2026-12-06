@@ -2,7 +2,7 @@ import type { NoteType } from './common';
 
 /** 種類ごとの frontmatter のキーと書き出し順（要件3.5の表の順。設計書 4.1） */
 export const FRONTMATTER_KEYS = {
-	project: ['type', 'title', 'aliases', 'case_id', 'official_name', 'status', 'start', 'due', 'manager'],
+	project: ['type', 'title', 'aliases', 'case_id', 'official_name', 'status', 'start', 'due', 'manager', 'indirect', 'hide_progress'],
 	epic: ['type', 'title', 'aliases', 'project', 'status', 'owner', 'wbs', 'start', 'due', 'inputs', 'outputs'],
 	task: [
 		'type',

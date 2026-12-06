@@ -10,22 +10,27 @@ import {
 	DEFAULT_HOUR_RANGE,
 	isInHourRange,
 	memberSlots,
+	overwrittenActuals,
 	parseHourRange,
 	slotHours,
 	slotLanes,
+	slotMismatches,
 	slotMinutes,
 	SLOT_STEP,
 	snapMinutes,
 	type HourRange,
+	type SlotMismatch,
 } from '../calc/workSlots';
 import { MEMBER_KEY, openWorklogModal } from '../commands/worklog';
 import { saveWorkSlot } from '../commands/workSlot';
 import { findStatus, isFinished } from '../config/status';
+import { canRecord, indirectProjects } from '../forms/worklogGrid';
 import { slotMoveError, validateSlot, type SlotDraft } from '../forms/workSlots';
 import type ProjectManagerPlugin from '../main';
-import type { IsoDate, NoteId, WorkSlot } from '../model';
+import type { IsoDate, NoteId, WorklogEntry, WorkSlot } from '../model';
 import { field } from '../parse/values';
 import { projectLabel } from '../settings';
+import { confirm } from '../ui/confirmModal';
 import { checkbox, periodNavOptions, stepNav } from '../ui/controls';
 import { notifyError } from '../ui/notify';
 import { WorkSlotModal } from '../ui/workSlotModal';
@@ -87,6 +92,8 @@ export class WorkCalendarView extends PmView {
 	private columns: { date: IsoDate; el: HTMLElement }[] = [];
 	/** 描いた週の作業時間。移す先の日の重なりを調べる */
 	private weekSlots: readonly WorkSlot[] = [];
+	/** 描いた週の作業ログの行。作業時間を変えたときに上書きされる実績を調べる */
+	private weekEntries: readonly WorklogEntry[] = [];
 	/** 今日の列の現在時刻の線と、時刻の列に出す時刻。今日が表示の週に無ければ無し */
 	private now: { line: HTMLElement; label: HTMLElement } | null = null;
 	/** 描いたときの今日。日付が変わったら描き直す */
@@ -169,6 +176,7 @@ export class WorkCalendarView extends PmView {
 		this.drawnToday = ctx.today;
 		this.columns = [];
 		this.weekSlots = [];
+		this.weekEntries = [];
 		const { summary, settings, actions, notes, body } = this.shell(el);
 		const active = ctx.index
 			.members()
@@ -226,7 +234,15 @@ export class WorkCalendarView extends PmView {
 		const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 		const slots = memberSlots(ctx.index.worklogs(), member, week);
 		this.weekSlots = slots;
-		const dates = calendarDates(weekStart, (d) => ctx.calendar.isWorkday(d), new Set(slots.map((s) => s.date)), this.showHolidays);
+		const days = new Set(week);
+		const entries = ctx.index
+			.worklogs()
+			.filter((l) => l.member === member)
+			.flatMap((l) => l.entries.filter((e) => days.has(e.date)));
+		this.weekEntries = entries;
+		const mismatches = slotMismatches(entries, slots, week);
+		const shown = new Set([...slots.map((s) => s.date), ...mismatches.map((m) => m.date)]);
+		const dates = calendarDates(weekStart, (d) => ctx.calendar.isWorkday(d), shown, this.showHolidays);
 		const total = slots.reduce((sum, s) => sum + slotHours(s), 0);
 		summary.setText(`${current?.title ?? ''}・作業時間 ${hoursText(total)}h`);
 		notes.createDiv({
@@ -235,12 +251,16 @@ export class WorkCalendarView extends PmView {
 		});
 		const outside = countOutside(slots, this.hours);
 		if (outside > 0) notes.createDiv({ cls: 'pm-note pm-text-warning', text: `表示の時刻の外に作業時間が ${outside} 件あります。表示の範囲を広げると見られます` });
+		if (mismatches.length > 0) {
+			const items = mismatches.map((m) => this.mismatchText(m)).join('、');
+			notes.createDiv({ cls: 'pm-note pm-text-warning', text: `作業ログの実績が時間割と合わないものが ${mismatches.length} 件あります：${items}` });
+		}
 
-		this.drawGrid(body, ctx, member, dates, slots);
+		this.drawGrid(body, ctx, member, dates, slots, mismatches);
 	}
 
 	/** 見出し（日付と日の合計）・時刻の列・日の列と作業時間の枠 */
-	private drawGrid(body: HTMLElement, ctx: CalcContext, member: NoteId, dates: readonly IsoDate[], slots: readonly WorkSlot[]): void {
+	private drawGrid(body: HTMLElement, ctx: CalcContext, member: NoteId, dates: readonly IsoDate[], slots: readonly WorkSlot[], mismatches: readonly SlotMismatch[]): void {
 		const { start, end } = this.hours;
 		const grid = body.createDiv({ cls: 'pm-calendar' });
 		grid.setCssProps({ '--pm-calendar-days': String(dates.length), '--pm-calendar-hour': `${HOUR_PX}px`, '--pm-calendar-hours': String(end - start) });
@@ -251,7 +271,13 @@ export class WorkCalendarView extends PmView {
 			if (date === ctx.today) head.addClass('is-today');
 			head.createSpan({ text: `${monthDayText(date)}（${WEEKDAYS[dayOfWeek(date)] ?? ''}）` });
 			const sum = slots.filter((s) => s.date === date).reduce((acc, s) => acc + slotHours(s), 0);
-			head.createSpan({ cls: 'pm-calendar-day-total', text: sum > 0 ? `${hoursText(sum)}h` : '' });
+			const totals = head.createSpan({ cls: 'pm-calendar-day-total', text: sum > 0 ? `${hoursText(sum)}h` : '' });
+			const off = mismatches.filter((m) => m.date === date);
+			if (off.length > 0) {
+				const logged = this.weekEntries.filter((e) => e.date === date).reduce((acc, e) => acc + e.actual, 0);
+				totals.createSpan({ cls: 'pm-calendar-day-log pm-text-warning', text: `作業ログ ${hoursText(logged)}h` });
+				totals.setAttr('aria-label', `時間割と合わない作業ログ：${off.map((m) => this.mismatchText(m)).join('、')}`);
+			}
 		}
 		const times = grid.createDiv({ cls: 'pm-calendar-times' });
 		for (let h = start; h < end; h++) times.createDiv({ cls: 'pm-calendar-time', text: `${h}:00` });
@@ -272,6 +298,36 @@ export class WorkCalendarView extends PmView {
 			column.addEventListener('pointerup', (evt) => this.endDrag(evt, ctx, member));
 			column.addEventListener('pointercancel', () => this.cancelDrag());
 		}
+	}
+
+	/** ずれの1件の文字。例：12/4 モデリング（作業ログ 3h・時間割 1h） */
+	private mismatchText(m: SlotMismatch): string {
+		const slotted = m.slotted > 0 ? `時間割 ${hoursText(m.slotted)}h` : '時間割なし';
+		return `${monthDayText(m.date)} ${this.plugin.store.index.title(m.task)}（作業ログ ${hoursText(m.actual)}h・${slotted}）`;
+	}
+
+	/**
+	 * 作業時間を変えると、時間割とずれていた作業ログの実績が上書きされるなら確かめる（設計書 9.17）。
+	 * 上書きが無いか、上書きしてよければ true
+	 */
+	private async confirmOverwrite(original: WorkSlot | undefined, next: SlotDraft | undefined): Promise<boolean> {
+		const before = this.weekSlots;
+		const after = before.filter((s) => s !== original);
+		if (next) after.push({ line: -1, date: next.date, start: clockText(next.start), end: clockText(next.end), task: next.task, memo: next.memo });
+		const dates = [original?.date, next?.date].filter((d): d is IsoDate => d !== undefined);
+		const tasks = [original?.task, next?.task].filter((t): t is NoteId => t !== undefined);
+		const list = overwrittenActuals(this.weekEntries, before, after, dates, tasks);
+		if (list.length === 0) return true;
+		const title = (id: NoteId) => this.plugin.store.index.title(id);
+		return confirm(this.app, {
+			title: '作業ログの実績を上書きします',
+			details: [
+				...list.map((o) => `${monthDayText(o.date)} ${title(o.task)}：作業ログの実績 ${hoursText(o.from)}h → ${o.to > 0 ? `${hoursText(o.to)}h` : '空'}`),
+				'作業ログの実績は、その日・タスクの時間割の合計になります。時間割に無い分は消えます',
+			],
+			confirmText: '上書きする',
+			danger: true,
+		});
 	}
 
 	/** 作業時間の枠。表示の範囲で切って置く */
@@ -398,6 +454,7 @@ export class WorkCalendarView extends PmView {
 	private async save(member: NoteId, original: WorkSlot, draft: SlotDraft): Promise<void> {
 		this.saving = true;
 		try {
+			if (!(await this.confirmOverwrite(original, draft))) return;
 			await saveWorkSlot(this.plugin, member, original, draft);
 		} catch (e) {
 			notifyError(e, '作業時間を保存できませんでした');
@@ -415,9 +472,10 @@ export class WorkCalendarView extends PmView {
 			const project = ctx.projects.get(t.project);
 			return project ? `${projectLabel(project, mode)} / ${t.title}` : t.title;
 		};
+		const indirect = indirectProjects([...ctx.projects.values()]);
 		const tasks = ctx.index
 			.tasks()
-			.filter((t) => t.assignees.includes(member) && !isFinished(findStatus(ctx.statuses.task, t.status)?.category))
+			.filter((t) => canRecord(t, member, indirect) && !isFinished(findStatus(ctx.statuses.task, t.status)?.category))
 			.map((t) => ({ id: t.id, label: label(t.id) }))
 			.sort((a, b) => a.label.localeCompare(b.label, 'ja'));
 		const name = ctx.members.get(member)?.title ?? '';
@@ -428,7 +486,11 @@ export class WorkCalendarView extends PmView {
 			tasks,
 			others,
 			taskLabel: label,
-			save: (next) => saveWorkSlot(this.plugin, member, original, next),
+			save: async (next) => {
+				if (!(await this.confirmOverwrite(original, next))) return false;
+				await saveWorkSlot(this.plugin, member, original, next);
+				return true;
+			},
 		}).open();
 	}
 }

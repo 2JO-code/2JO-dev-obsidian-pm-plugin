@@ -2731,6 +2731,10 @@ td .pm-progress-pct {
 	color: var(--text-muted);
 }
 
+.pm-calendar-day-log {
+	margin-left: var(--size-2-2);
+}
+
 .pm-calendar-time {
 	height: var(--pm-calendar-hour);
 	padding-right: var(--size-4-1);

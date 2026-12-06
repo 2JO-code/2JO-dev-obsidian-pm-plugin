@@ -29,6 +29,8 @@ describe('planNewNote', () => {
 			start: null,
 			due: null,
 			manager: null,
+			indirect: false,
+			hide_progress: false,
 		});
 		// 本文の空の表は、そのまま読み取れる形になっている
 		expect(parseMilestones(plan.body)).toMatchObject({ found: true, problems: [] });

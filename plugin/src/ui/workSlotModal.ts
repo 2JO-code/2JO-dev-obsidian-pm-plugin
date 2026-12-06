@@ -16,8 +16,8 @@ export interface WorkSlotModalOptions {
 	/** 同じ日の、ほかの作業時間 */
 	others: readonly WorkSlot[];
 	taskLabel: (id: NoteId) => string;
-	/** 書き込む。next が無ければ消す */
-	save: (next: SlotDraft | undefined) => Promise<void>;
+	/** 書き込む。next が無ければ消す。取りやめたら false（画面を閉じない） */
+	save: (next: SlotDraft | undefined) => Promise<boolean | void>;
 }
 
 /** 時刻の選択肢（15分刻み） */

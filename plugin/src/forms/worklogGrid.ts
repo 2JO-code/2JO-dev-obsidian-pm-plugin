@@ -1,7 +1,7 @@
 import { compareJa } from '../calc/compare';
 import { monthOfDate } from '../calc/dates';
 import { EMPTY_HOURS, gridKey, normalizeHours, parseGridKey, sameHours, type GridHours, type GridMode } from '../calc/worklogCells';
-import type { IsoDate, NoteId, Task, YearMonth } from '../model';
+import type { IsoDate, NoteId, Project, Task, YearMonth } from '../model';
 import { parseHours } from '../parse/values';
 import { tableCell, type TableEdit } from '../write/markdownTable';
 import { linkCell } from './tableRows';
@@ -25,14 +25,25 @@ export function gridTaskIds(groups: readonly (readonly NoteId[])[], sortKey: (id
 	return ids.sort((a, b) => compareJa(keys.get(a) ?? '', keys.get(b) ?? ''));
 }
 
-/** メンバーが担当するタスク。includeFinished でなければ未完了（isOpen）だけ */
+/** 間接業務のプロジェクトの ID（要件 3.5） */
+export function indirectProjects(projects: readonly Pick<Project, 'id' | 'indirect'>[]): Set<NoteId> {
+	return new Set(projects.filter((p) => p.indirect === true).map((p) => p.id));
+}
+
+/** メンバーが作業ログ・作業時間に入れられるタスクか。担当か、間接業務のプロジェクトのタスク（要件 3.5） */
+export function canRecord(task: Pick<Task, 'assignees' | 'project'>, member: NoteId, indirect: ReadonlySet<NoteId>): boolean {
+	return task.assignees.includes(member) || indirect.has(task.project);
+}
+
+/** メンバーが担当するタスクと、間接業務のタスク。includeFinished でなければ未完了（isOpen）だけ */
 export function assignedTaskIds(
-	tasks: readonly Pick<Task, 'id' | 'assignees'>[],
+	tasks: readonly Pick<Task, 'id' | 'assignees' | 'project'>[],
 	member: NoteId,
 	isOpen: (task: NoteId) => boolean,
 	includeFinished: boolean,
+	indirect: ReadonlySet<NoteId> = new Set(),
 ): NoteId[] {
-	return tasks.filter((t) => t.assignees.includes(member) && (includeFinished || isOpen(t.id))).map((t) => t.id);
+	return tasks.filter((t) => canRecord(t, member, indirect) && (includeFinished || isOpen(t.id))).map((t) => t.id);
 }
 
 /** 入力画面の絞り込み。空は絞らない */
@@ -172,9 +183,13 @@ export function worklogGridEdits(rows: readonly WorklogRow[], changes: readonly 
 	return { edits, merged, droppedMemos };
 }
 
-/** 在籍の担当者がいるか。いなければタスクから作業ログを開かない（設計書 4.3） */
-export function hasActiveAssignee(task: Pick<Task, 'assignees'>, members: readonly { id: NoteId; active: boolean }[]): boolean {
-	return members.some((m) => m.active && task.assignees.includes(m.id));
+/** 作業ログを入れられる在籍者がいるか。いなければタスクから作業ログを開かない（設計書 4.3） */
+export function hasActiveAssignee(
+	task: Pick<Task, 'assignees' | 'project'>,
+	members: readonly { id: NoteId; active: boolean }[],
+	indirect: ReadonlySet<NoteId> = new Set(),
+): boolean {
+	return members.some((m) => m.active && canRecord(task, m.id, indirect));
 }
 
 /** タスクから開くときに最初に選ぶメンバー。在籍の担当者がいればその人、いなければ前回の人（設計書 4.3） */

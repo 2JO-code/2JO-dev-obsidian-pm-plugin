@@ -5,7 +5,7 @@ import { taskRanges } from '../calc/taskRange';
 import { WorkCalendar } from '../calc/workdays';
 import { currentStatusName } from '../calc/filter';
 import { findStatus, isFinished } from '../config/status';
-import { defaultWorklogMember, worklogGridEdits, type GridChange } from '../forms/worklogGrid';
+import { defaultWorklogMember, indirectProjects, worklogGridEdits, type GridChange } from '../forms/worklogGrid';
 import { parseGridUnit, type GridMode } from '../calc/worklogCells';
 import { worklogRows } from '../forms/worklogTable';
 import { worklogId } from '../id';
@@ -64,6 +64,7 @@ export function openWorklogModal(plugin: ProjectManagerPlugin, task?: Task, at?:
 		members,
 		...(task ? { task } : {}),
 		tasks: index.tasks(),
+		indirect: indirectProjects(index.projects({ includeArchived: true })),
 		taskOf: (id) => all.get(id),
 		rangesOf: (id) => {
 			const ctx = contextCache.get(store.index, plugin.config.statuses, plugin.config.calendar, localToday());

@@ -7,10 +7,12 @@ import {
 	DEFAULT_HOUR_RANGE,
 	isInHourRange,
 	memberSlots,
+	overwrittenActuals,
 	parseHourRange,
 	slotHours,
 	slotHoursByKey,
 	slotLanes,
+	slotMismatches,
 	snapMinutes,
 } from './workSlots';
 import type { WorkSlot } from '../model';
@@ -112,5 +114,55 @@ describe('重なりの段', () => {
 			{ lane: 0, lanes: 2 },
 			{ lane: 0, lanes: 1 },
 		]);
+	});
+});
+
+describe('作業ログの実績とのずれ', () => {
+	const entry = (date: string, actual: number, task = TASK) => ({ date, task, actual });
+	const dates = ['2026-11-04', '2026-11-05'];
+
+	it('作業時間の無い実績、作業時間より多い・少ない実績を出す。合っていれば出さない', () => {
+		const entries = [entry('2026-11-04', 3), entry('2026-11-04', 1, TASK2), entry('2026-11-05', 1)];
+		const slots = [slot('2026-11-04', '9:00', '10:00'), slot('2026-11-04', '10:00', '11:00', TASK2), slot('2026-11-05', '9:00', '11:00')];
+		expect(slotMismatches(entries, slots, dates)).toEqual([
+			{ date: '2026-11-04', task: TASK, actual: 3, slotted: 1 },
+			{ date: '2026-11-05', task: TASK, actual: 1, slotted: 2 },
+		]);
+	});
+
+	it('同じ日・タスクの行は合算し、範囲の外の日は見ない', () => {
+		const entries = [entry('2026-11-04', 0.5), entry('2026-11-04', 0.5), entry('2026-11-06', 2)];
+		expect(slotMismatches(entries, [slot('2026-11-04', '9:00', '10:00')], dates)).toEqual([]);
+	});
+
+	it('作業時間はあるのに実績が無いものも出す', () => {
+		expect(slotMismatches([], [slot('2026-11-04', '9:00', '9:30')], dates)).toEqual([{ date: '2026-11-04', task: TASK, actual: 0, slotted: 0.5 }]);
+	});
+});
+
+describe('上書きされる実績', () => {
+	const entry = (date: string, actual: number, task = TASK) => ({ date, task, actual });
+
+	it('作業時間とずれていた実績が変わるなら出す', () => {
+		const after = [slot('2026-11-04', '9:00', '10:00')];
+		expect(overwrittenActuals([entry('2026-11-04', 3)], [], after, ['2026-11-04'], [TASK])).toEqual([{ date: '2026-11-04', task: TASK, from: 3, to: 1 }]);
+	});
+
+	it('作業時間どおりの実績は、作業時間に合わせて変わっても出さない', () => {
+		const before = [slot('2026-11-04', '9:00', '10:00')];
+		const after = [slot('2026-11-04', '9:00', '11:00')];
+		expect(overwrittenActuals([entry('2026-11-04', 1)], before, after, ['2026-11-04'], [TASK])).toEqual([]);
+	});
+
+	it('書いたあとに実績と同じになるなら出さない', () => {
+		const after = [slot('2026-11-04', '9:00', '12:00')];
+		expect(overwrittenActuals([entry('2026-11-04', 3)], [], after, ['2026-11-04'], [TASK])).toEqual([]);
+	});
+
+	it('別の日へ移すと、移した先の日のずれも出す', () => {
+		const before = [slot('2026-11-04', '9:00', '10:00')];
+		const after = [slot('2026-11-05', '9:00', '10:00')];
+		const entries = [entry('2026-11-04', 1), entry('2026-11-05', 2)];
+		expect(overwrittenActuals(entries, before, after, ['2026-11-04', '2026-11-05'], [TASK])).toEqual([{ date: '2026-11-05', task: TASK, from: 2, to: 1 }]);
 	});
 });

@@ -45,8 +45,11 @@ Obsidian 上で、複数プロジェクト横断の進捗・メンバー負荷�
 ### ユーザーとのやりとり
 
 - 日本語で、エンジニア初学者にも分かる言葉で説明する（専門用語は言い換えるか一言添える）
-- **重要な実行の前は、何をするか・影響・元に戻せるかを日本語で説明して確認を取る**
-  - インストール、ファイルの大量作成・削除、設定やビルド構成の変更など
+- **次の実行の前は、何をするか・影響・元に戻せるかを日本語で説明して確認を取る**
+  - 依存パッケージの追加・更新
+  - ファイルの大量作成・削除（ダミーデータを含む）
+  - tsconfig・eslint・esbuild・.gitignore の変更
+  - ソースの編集、build・lint・test・deploy は確認なしで進めてよい
   - ダミーデータの作成は Obsidian を閉じてもらってから
 - 仕様の判断が要るときは選択肢で聞く（推奨を先頭に、理由つき）
   - 決まったことは REQUIREMENTS.md に、日付と経緯は HISTORY.md に書く
@@ -86,7 +89,8 @@ Obsidian 上で、複数プロジェクト横断の進捗・メンバー負荷�
 - 段階1〜4はすべて実装済み。そのあとの改善と進み具合は TASKS.md・HISTORY.md
 - **ソースは Git で管理し、GitHub（公開）に置く**
   - https://github.com/2JO-code/2JO-dev-obsidian-pm-plugin （ブランチ `main`）
-  - コミット・push はユーザーが Git Bash で行う。こちらは手順だけ示す
+  - コミットは内容を説明して確認を取ってからこちらで行う
+  - push はユーザーが Git Bash で行い、こちらはコマンドだけ示す
   - 本番Vaultはファイル共有サーバーに置き、全員が同じ Vault を開く（要件 2章）。ソースの管理とは別
 - このリポジトリに Vault は含めない（要件 7.1）
   - 開発用Vault：同じ階層の `D:\project\dev-projectmanager-plugin-vault`（環境変数 `OBSIDIAN_VAULT` で変更可）
@@ -102,7 +106,7 @@ npm run dev      # esbuild watch。ビルド成功のたびに開発用Vaultへ�
 npm run build    # 使い方の HTML を TS に変換（npm run guide）し、tsc -noEmit で型チェック後、本番ビルド（minify）
 npm run deploy   # 本番ビルドして開発用Vaultへコピー
 npm run package  # 本番ビルドして配布用の release/project-manager-<版>.zip を作る（設計書 12章）
-npm version 0.3.0 --no-git-tag-version   # 版を上げる（manifest.json・versions.json も更新）
+npm version <版> --no-git-tag-version   # 版を上げる（manifest.json・versions.json も更新）
 npm run lint     # eslint + eslint-plugin-obsidianmd
 npm test         # Vitest で src/**/*.test.ts を1回実行
 npm run test:watch                    # 変更を監視して再実行

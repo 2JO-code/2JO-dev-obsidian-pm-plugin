@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Obsidian 上で、複数プロジェクト横断の進捗・メンバー負荷を可視化するプラグイン（TypeScript）。
 
+- 機能・導入・開発の準備・コマンド一覧・フォルダ構成は [README.md](README.md)
+
 - 仕様の正本は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)。実装・設計判断の前に該当章を読む
 - 未決事項は要件 8章。勝手に確定させず、ユーザーに確認する
 - **再開するときは、まず [docs/progress/TASKS.md](docs/progress/TASKS.md) で現在地（`[~]` と次の `[ ]`）を確かめる**
@@ -26,9 +28,11 @@ Obsidian 上で、複数プロジェクト横断の進捗・メンバー負荷�
 | [UI_STYLE_GUIDE.md](docs/UI_STYLE_GUIDE.md) | 見た目の書き方（色・余白・印・リンク・表） | 決めた理由（設計書へ） |
 | [LIBRARIES.md](docs/LIBRARIES.md) | 使うライブラリ（版・ライセンス・用途） | — |
 | [docs/vault/guide.html](docs/vault/guide.html) | 利用者向けの使い方（図つきの HTML） | 開発者向けの話 |
+| [README.md](README.md) | 概要、導入、開発の準備、コマンド、フォルダ構成、文書の一覧 | 細かい仕様・作り（要件・設計書へ） |
 
 - コードを書く前に規約、CSS を書く前に UI_STYLE_GUIDE を読む
 - 実装を変えたら設計書を、画面や操作を変えたら使い方（guide.html）を、ライブラリを変えたら LIBRARIES を直す
+- コマンド・フォルダ・導入の手順を変えたら README を直す
 - クラスや処理の流れを変えたら DIAGRAMS も直す
 - 文書の節番号はコードから参照されているので変えない。節を足すときは末尾に足す
 
@@ -77,46 +81,27 @@ Obsidian 上で、複数プロジェクト横断の進捗・メンバー負荷�
 - 文書どうし・文書とコードの食い違いに気づいたら、まとめて報告してから直す
 - すぐに対応しない課題は、TASKS.md の「持ち越し課題」に書く
 
-## リポジトリの状態
+## リポジトリの決まり
 
-- フォルダ構成
-  - `docs/`：上の文書。`docs/vault/guide.html` は利用者向けの使い方の正本
-    - ビルドで `plugin/src/generated/guideHtml.ts` に変換され、「使い方」のビューに出る（設計書 9.14）
-  - `docs/progress/`：日々変わる TASKS.md・HISTORY.md。Git に入れない（手元だけ）
-  - `plugin/`：プラグインのソースとビルド設定（公式 `obsidian-sample-plugin` ベース）。npm 関連はすべてここ
-  - ルート：CLAUDE.md（ルートにないと読み込まれない）、`.claude/`、`.gitignore`
-  - `.tools/`：開発者の手元だけで使う検査ツール（Git に入れない。LIBRARIES.md 7章）
-- 段階1〜4はすべて実装済み。そのあとの改善と進み具合は TASKS.md・HISTORY.md
-- **ソースは Git で管理し、GitHub（公開）に置く**
-  - https://github.com/2JO-code/2JO-dev-obsidian-pm-plugin （ブランチ `main`）
+- **ソースは GitHub（公開）に置く**：https://github.com/2JO-code/2JO-dev-obsidian-pm-plugin （ブランチ `main`）
   - コミットは内容を説明して確認を取ってからこちらで行う
   - push はユーザーが Git Bash で行い、こちらはコマンドだけ示す
-  - 本番Vaultはファイル共有サーバーに置き、全員が同じ Vault を開く（要件 2章）。ソースの管理とは別
+- `docs/progress/`（TASKS.md・HISTORY.md）と `.tools/` は Git に入れない（手元だけ）
+- `docs/vault/guide.html` はビルドで `plugin/src/generated/guideHtml.ts` になる（設計書 9.14）
+  - 使い方を直したら、作られた TS の差分も一緒にコミットする
 - このリポジトリに Vault は含めない（要件 7.1）
-  - 開発用Vault：同じ階層の `D:\project\dev-projectmanager-plugin-vault`（環境変数 `OBSIDIAN_VAULT` で変更可）
+  - 開発用Vault：`D:\project\dev-projectmanager-plugin-vault`（環境変数 `OBSIDIAN_VAULT` で変更可）
   - 本番Vaultでは開発しない
 - プラグインID は `project-manager`（リリース後は変えない）。`isDesktopOnly: true`
 - `.claude/settings.local.json` で、ファイルの読み取りをこのリポジトリと開発用Vaultだけに制限している
 
 ## コマンド（`plugin/` で実行）
 
-```bash
-npm install
-npm run dev      # esbuild watch。ビルド成功のたびに開発用Vaultへ自動コピー（scripts/deploy.mjs）
-npm run build    # 使い方の HTML を TS に変換（npm run guide）し、tsc -noEmit で型チェック後、本番ビルド（minify）
-npm run deploy   # 本番ビルドして開発用Vaultへコピー
-npm run package  # 本番ビルドして配布用の release/project-manager-<版>.zip を作る（設計書 12章）
-npm version <版> --no-git-tag-version   # 版を上げる（manifest.json・versions.json も更新）
-npm run lint     # eslint + eslint-plugin-obsidianmd
-npm test         # Vitest で src/**/*.test.ts を1回実行
-npm run test:watch                    # 変更を監視して再実行
-npx vitest run src/calc/foo.test.ts -t "テスト名"   # 1ファイル・1テストだけ実行
-npm run dummy        # 開発用Vaultにダミーデータ（約3,800件、dummy: true 付き）を作り直す（`-- --today YYYY-MM-DD` で基準日）
-npm run dummy:clean  # ダミーデータだけを消す
-```
-
-- ダミーデータを作る・消すのは開発用Vaultのファイルを大量に変える操作。実行前にユーザーに確認する
-  - Obsidian を閉じてから実行するのがよい
+- 毎回使うのは `npm run build`・`npm run lint`・`npm test`・`npm run deploy`
+- 1つのテストだけ：`npx vitest run src/calc/foo.test.ts -t "テスト名"`
+- ほか（dev・package・version・dummy）は README の「コマンド」
+- ダミーデータを作る・消す（`npm run dummy`・`dummy:clean`）は実行前にユーザーに確認する
+  - 開発用Vaultのファイルを大量に変えるため。Obsidian を閉じてもらってから実行する
 - テスト対象のコードは `obsidian` を import しない（型定義だけで、テスト実行時には中身がない）
 - tsconfig は `strict` + `noUncheckedIndexedAccess`
 - `obsidian`・`electron`・`@codemirror/*` 等は external。それ以外の依存は `main.js` にバンドルされる

@@ -1,14 +1,17 @@
-import { Notice } from 'obsidian';
+import { Menu, Notice } from 'obsidian';
 import type { CalcContext } from '../calc/context';
 import { monthDayText, WEEKDAYS, dayOfWeek, addDays, localToday } from '../calc/dates';
 import { hoursText } from '../calc/format';
 import { periodStartOf } from '../calc/worklogCells';
 import {
+	dutyOf,
 	calendarDates,
 	clockText,
+	DAY_MINUTES,
 	countOutside,
 	DEFAULT_HOUR_RANGE,
 	isInHourRange,
+	memberAttendance,
 	memberSlots,
 	overwrittenActuals,
 	parseHourRange,
@@ -18,16 +21,19 @@ import {
 	slotMinutes,
 	SLOT_STEP,
 	snapMinutes,
+	type ClockTimes,
+	type Duty,
 	type HourRange,
 	type SlotMismatch,
 } from '../calc/workSlots';
 import { MEMBER_KEY, openWorklogModal } from '../commands/worklog';
-import { saveWorkSlot } from '../commands/workSlot';
+import { saveAttendance, saveWorkSlot } from '../commands/workSlot';
 import { findStatus, isFinished } from '../config/status';
+import { validateAttendance } from '../forms/attendance';
 import { canRecord, indirectProjects } from '../forms/worklogGrid';
 import { slotMoveError, validateSlot, type SlotDraft } from '../forms/workSlots';
 import type ProjectManagerPlugin from '../main';
-import type { IsoDate, NoteId, WorklogEntry, WorkSlot } from '../model';
+import type { Attendance, IsoDate, NoteId, WorklogEntry, WorkSlot } from '../model';
 import { field } from '../parse/values';
 import { projectLabel } from '../settings';
 import { confirm } from '../ui/confirmModal';
@@ -59,9 +65,12 @@ export function registerWorkCalendarView(plugin: ProjectManagerPlugin): void {
 	});
 }
 
-/** ドラッグ中の動き。create は空いた所から足す、move は枠を動かす（別の日へも）、resize は下の端を動かす */
+/**
+ * ドラッグ中の動き。create は空いた所から足す、move は枠を動かす（別の日へも）、resize は下の端を動かす。
+ * clockIn・clockOut は出勤・退勤の線を動かす（時刻は start に持つ）
+ */
 interface Drag {
-	kind: 'create' | 'move' | 'resize';
+	kind: 'create' | 'move' | 'resize' | 'clockIn' | 'clockOut';
 	/** 押した日と列 */
 	date: IsoDate;
 	column: HTMLElement;
@@ -94,6 +103,10 @@ export class WorkCalendarView extends PmView {
 	private weekSlots: readonly WorkSlot[] = [];
 	/** 描いた週の作業ログの行。作業時間を変えたときに上書きされる実績を調べる */
 	private weekEntries: readonly WorklogEntry[] = [];
+	/** 描いた週の勤怠（日付から引く） */
+	private weekAttendance = new Map<IsoDate, Attendance>();
+	/** 描いた週の、日ごとに出す出勤・退勤（勤怠の行か、既定の勤務時間） */
+	private weekDuty = new Map<IsoDate, Duty>();
 	/** 今日の列の現在時刻の線と、時刻の列に出す時刻。今日が表示の週に無ければ無し */
 	private now: { line: HTMLElement; label: HTMLElement } | null = null;
 	/** 描いたときの今日。日付が変わったら描き直す */
@@ -177,6 +190,8 @@ export class WorkCalendarView extends PmView {
 		this.columns = [];
 		this.weekSlots = [];
 		this.weekEntries = [];
+		this.weekAttendance = new Map();
+		this.weekDuty = new Map();
 		const { summary, settings, actions, notes, body } = this.shell(el);
 		const active = ctx.index
 			.members()
@@ -241,13 +256,19 @@ export class WorkCalendarView extends PmView {
 			.flatMap((l) => l.entries.filter((e) => days.has(e.date)));
 		this.weekEntries = entries;
 		const mismatches = slotMismatches(entries, slots, week);
-		const shown = new Set([...slots.map((s) => s.date), ...mismatches.map((m) => m.date)]);
+		this.weekAttendance = memberAttendance(ctx.index.worklogs(), member, week);
+		const personal = new Set(current?.holidays.map((h) => h.date) ?? []);
+		for (const date of week) {
+			const duty = dutyOf(this.weekAttendance.get(date), ctx.calendar.isWorkday(date) && !personal.has(date), current ?? {});
+			if (duty) this.weekDuty.set(date, duty);
+		}
+		const shown = new Set([...slots.map((s) => s.date), ...mismatches.map((m) => m.date), ...this.weekAttendance.keys()]);
 		const dates = calendarDates(weekStart, (d) => ctx.calendar.isWorkday(d), shown, this.showHolidays);
 		const total = slots.reduce((sum, s) => sum + slotHours(s), 0);
 		summary.setText(`${current?.title ?? ''}・作業時間 ${hoursText(total)}h`);
 		notes.createDiv({
 			cls: 'pm-note',
-			text: '空いている所を押すかドラッグすると作業時間を足します。枠は押すと編集、動かすと時刻を変え、下の端で長さを変えます。日ごと・タスクごとの合計は作業ログの実績(h)に入ります',
+			text: '空いている所を押すかドラッグすると作業時間を足します。枠は押すと編集、動かすと時刻を変え、下の端で長さを変えます。日ごと・タスクごとの合計は作業ログの実績(h)に入ります。出勤・退勤は右クリックで置き、線を動かすと時刻を変えます',
 		});
 		const outside = countOutside(slots, this.hours);
 		if (outside > 0) notes.createDiv({ cls: 'pm-note pm-text-warning', text: `表示の時刻の外に作業時間が ${outside} 件あります。表示の範囲を広げると見られます` });
@@ -269,7 +290,14 @@ export class WorkCalendarView extends PmView {
 			const head = grid.createDiv({ cls: 'pm-calendar-day-head' });
 			if (!ctx.calendar.isWorkday(date)) head.addClass('is-holiday');
 			if (date === ctx.today) head.addClass('is-today');
-			head.createSpan({ text: `${monthDayText(date)}（${WEEKDAYS[dayOfWeek(date)] ?? ''}）` });
+			const label = head.createSpan({ text: `${monthDayText(date)}（${WEEKDAYS[dayOfWeek(date)] ?? ''}）` });
+			const duty = this.weekDuty.get(date);
+			if (duty) {
+				const text = (m: number | null) => (m === null ? '' : clockText(m));
+				const el = label.createSpan({ cls: 'pm-calendar-day-duty', text: `${text(duty.clockIn)}〜${text(duty.clockOut)}` });
+				if (duty.isDefault) el.addClass('is-default');
+				el.setAttr('aria-label', duty.isDefault ? '既定の勤務時間（線を動かすか右クリックで、この日の勤怠として保存します）' : '勤怠');
+			}
 			const sum = slots.filter((s) => s.date === date).reduce((acc, s) => acc + slotHours(s), 0);
 			const totals = head.createSpan({ cls: 'pm-calendar-day-total', text: sum > 0 ? `${hoursText(sum)}h` : '' });
 			const off = mismatches.filter((m) => m.date === date);
@@ -285,6 +313,7 @@ export class WorkCalendarView extends PmView {
 			const column = grid.createDiv({ cls: 'pm-calendar-day' });
 			this.columns.push({ date, el: column });
 			if (!ctx.calendar.isWorkday(date)) column.addClass('is-holiday');
+			this.drawAttendance(column, date);
 			const daySlots = slots.filter((s) => s.date === date);
 			const lanes = slotLanes(daySlots);
 			daySlots.forEach((slot, i) => this.drawSlot(column, ctx, slot, lanes[i] ?? { lane: 0, lanes: 1 }));
@@ -297,7 +326,94 @@ export class WorkCalendarView extends PmView {
 			column.addEventListener('pointermove', (evt) => this.moveDrag(evt));
 			column.addEventListener('pointerup', (evt) => this.endDrag(evt, ctx, member));
 			column.addEventListener('pointercancel', () => this.cancelDrag());
+			column.addEventListener('contextmenu', (evt) => this.openClockMenu(evt, column, member, date));
 		}
+	}
+
+	/** 勤務時間の外（出勤より前・退勤より後）をグレーにし、出勤・退勤の線を置く。表示の範囲の外は描かない */
+	private drawAttendance(column: HTMLElement, date: IsoDate): void {
+		const duty = this.weekDuty.get(date);
+		if (!duty) return;
+		const { clockIn, clockOut } = duty;
+		const shade = (from: number, to: number) => {
+			const top = Math.max(from, this.hours.start * 60);
+			const bottom = Math.min(to, this.hours.end * 60);
+			if (bottom > top) this.place(column.createDiv({ cls: 'pm-calendar-off-duty' }), top, bottom);
+		};
+		if (clockIn !== null) shade(0, clockIn);
+		if (clockOut !== null) shade(clockOut, DAY_MINUTES);
+		const line = (kind: 'clockIn' | 'clockOut', minutes: number | null) => {
+			if (minutes === null || !isInHourRange(minutes, this.hours)) return;
+			const name = kind === 'clockIn' ? '出勤' : '退勤';
+			const el = column.createDiv({ cls: `pm-calendar-clock is-${kind === 'clockIn' ? 'in' : 'out'}` });
+			if (duty.isDefault) el.addClass('is-default');
+			this.placeClock(el, minutes);
+			el.createSpan({ cls: 'pm-calendar-clock-label', text: `${name} ${clockText(minutes)}` });
+			el.setAttr('aria-label', duty.isDefault ? `既定の${name} ${clockText(minutes)}（動かすと、この日の勤怠として保存します）` : `${name} ${clockText(minutes)}（上下に動かすと時刻を変えます。右クリックで消せます）`);
+			el.addEventListener('pointerdown', (evt) => {
+				evt.stopPropagation();
+				this.beginClockDrag(evt, column, date, kind, minutes);
+			});
+		};
+		line('clockIn', clockIn);
+		line('clockOut', clockOut);
+	}
+
+	/** 出勤・退勤の線を時刻（分）の位置に置く */
+	private placeClock(el: HTMLElement, minutes: number): void {
+		el.setCssProps({ '--pm-clock-top': `${((minutes - this.hours.start * 60) / 60) * HOUR_PX}px` });
+	}
+
+	/** 右クリックの位置の時刻で、出勤・退勤を置く・消すメニュー */
+	private openClockMenu(evt: MouseEvent, column: HTMLElement, member: NoteId, date: IsoDate): void {
+		evt.preventDefault();
+		if (this.saving || this.drag) return;
+		const at = snapMinutes(this.minutesAt(column, evt.clientY));
+		const duty = this.weekDuty.get(date);
+		const now: ClockTimes = { clockIn: duty?.clockIn ?? null, clockOut: duty?.clockOut ?? null };
+		const menu = new Menu();
+		const item = (title: string, icon: string, next: ClockTimes) =>
+			menu.addItem((i) =>
+				i
+					.setTitle(title)
+					.setIcon(icon)
+					.onClick(() => this.saveClock(member, date, next)),
+			);
+		item(`出勤を ${clockText(at)} にする`, 'log-in', { ...now, clockIn: at });
+		item(`退勤を ${clockText(at)} にする`, 'log-out', { ...now, clockOut: at });
+		// 既定の勤務時間は保存していないので消せない。メンバーの画面で変える
+		if (duty?.isDefault) return void menu.showAtMouseEvent(evt);
+		if (now.clockIn !== null) item('出勤を消す', 'x', { ...now, clockIn: null });
+		if (now.clockOut !== null) item('退勤を消す', 'x', { ...now, clockOut: null });
+		menu.showAtMouseEvent(evt);
+	}
+
+	/** 出勤・退勤を書く。誤りなら知らせて書かない */
+	private async saveClock(member: NoteId, date: IsoDate, next: ClockTimes): Promise<void> {
+		const errors = validateAttendance(next);
+		if (errors.length > 0) {
+			new Notice(errors.join('\n'), 6000);
+			return;
+		}
+		this.saving = true;
+		try {
+			await saveAttendance(this.plugin, member, date, this.weekAttendance.get(date), next);
+		} catch (e) {
+			notifyError(e, '勤怠を保存できませんでした');
+		} finally {
+			this.saving = false;
+		}
+	}
+
+	/** 出勤・退勤の線をつかむ。動かした先の時刻は start に持つ */
+	private beginClockDrag(evt: PointerEvent, column: HTMLElement, date: IsoDate, kind: 'clockIn' | 'clockOut', minutes: number): void {
+		if (evt.button !== 0 || this.saving) return;
+		evt.preventDefault();
+		column.setPointerCapture(evt.pointerId);
+		const ghost = column.createDiv({ cls: 'pm-calendar-clock is-ghost' });
+		this.placeClock(ghost, minutes);
+		ghost.hide();
+		this.drag = { kind, date, column, to: date, ghost, x0: evt.clientX, y0: evt.clientY, anchor: minutes, start: minutes, end: minutes, moved: false };
 	}
 
 	/** ずれの1件の文字。例：12/4 モデリング（作業ログ 3h・時間割 1h） */
@@ -395,6 +511,13 @@ export class WorkCalendarView extends PmView {
 		d.moved = true;
 		if (d.kind === 'move') this.followColumn(d, evt.clientX);
 		const at = snapMinutes(this.minutesAt(d.column, evt.clientY));
+		if (d.kind === 'clockIn' || d.kind === 'clockOut') {
+			d.start = at;
+			d.ghost.show();
+			d.ghost.setText(`${d.kind === 'clockIn' ? '出勤' : '退勤'} ${clockText(at)}`);
+			this.placeClock(d.ghost, at);
+			return;
+		}
 		const delta = Math.round(((evt.clientY - d.y0) / HOUR_PX) * 60 / SLOT_STEP) * SLOT_STEP;
 		const original = d.slot ? slotMinutes(d.slot) : { start: d.anchor, end: d.anchor };
 		if (d.kind === 'create') {
@@ -423,7 +546,14 @@ export class WorkCalendarView extends PmView {
 		if (!d) return;
 		this.moveDrag(evt);
 		this.cancelDrag();
-		const others = this.weekSlots.filter((s) => s.date === d.to && s !== d.slot);
+		if (d.kind === 'clockIn' || d.kind === 'clockOut') {
+			if (!d.moved || d.start === d.anchor) return;
+			const duty = this.weekDuty.get(d.date);
+			const now: ClockTimes = { clockIn: duty?.clockIn ?? null, clockOut: duty?.clockOut ?? null };
+			void this.saveClock(member, d.date, { ...now, [d.kind]: d.start });
+			return;
+		}
+		const others =this.weekSlots.filter((s) => s.date === d.to && s !== d.slot);
 		const draft: SlotDraft = { date: d.to, start: d.start, end: d.end, task: d.slot?.task ?? '', memo: d.slot?.memo ?? '' };
 		if (d.kind === 'create') {
 			if (!d.moved) draft.end = Math.min(24 * 60, d.start + DEFAULT_SLOT_MINUTES);

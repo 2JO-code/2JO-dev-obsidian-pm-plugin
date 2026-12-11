@@ -12,7 +12,8 @@ import {
 	type Task,
 	type Worklog,
 } from '../model';
-import { parseAllocations, parseMilestones, parsePersonalHolidays, parseWorklogEntries, parseWorkSlots, type TableProblem } from '../parse/bodyTables';
+import { parseAllocations, parseMilestones, parseAttendance, parsePersonalHolidays, parseWorklogEntries, parseWorkSlots, type TableProblem } from '../parse/bodyTables';
+import { parseClock } from '../parse/values';
 import { Coercer, TYPE_LABEL } from './coerce';
 
 export type AnyNote = Project | Epic | Task | Member | Sprint | Worklog;
@@ -168,6 +169,7 @@ export function buildNote(src: NoteSource): NoteRecord | null {
 				dailyHours: c.number('daily_hours', { step: 0.25 }) ?? MEMBER_DEFAULTS.dailyHours,
 				loadLimitPct: c.number('load_limit_pct', { step: 1 }) ?? MEMBER_DEFAULTS.loadLimitPct,
 				active: c.boolean('active') ?? MEMBER_DEFAULTS.active,
+				...workHours(c.clock('work_start'), c.clock('work_end')),
 				holidays: holidays.rows,
 			};
 			break;
@@ -192,7 +194,9 @@ export function buildNote(src: NoteSource): NoteRecord | null {
 			// 作業時間の表は無くてもよい。直す画面は作業カレンダーなので、直すボタンは出さない
 			const slots = parseWorkSlots(src.content ?? '', parsed.month);
 			reportTable(slots.problems);
-			record.note = { ...base, type: 'worklog', member: parsed.member, month: parsed.month, entries: entries.rows, slots: slots.rows };
+			const attendance = parseAttendance(src.content ?? '', parsed.month);
+			reportTable(attendance.problems);
+			record.note = { ...base, type: 'worklog', member: parsed.member, month: parsed.month, entries: entries.rows, slots: slots.rows, attendance: attendance.rows };
 			break;
 		}
 	}
@@ -206,4 +210,10 @@ function optional<T extends Record<string, unknown>>(values: T): { [K in keyof T
 	const result: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(values)) if (value !== undefined) result[key] = value;
 	return result as { [K in keyof T]?: Exclude<T[K], undefined> };
+}
+
+/** 既定の勤務時間。出勤・退勤の両方があり、退勤が後のときだけ持つ */
+function workHours(start: string | undefined, end: string | undefined): { workStart?: string; workEnd?: string } {
+	if (start === undefined || end === undefined) return {};
+	return (parseClock(end) ?? 0) > (parseClock(start) ?? 0) ? { workStart: start, workEnd: end } : {};
 }

@@ -2692,6 +2692,7 @@ td .pm-progress-pct {
 .pm-calendar {
 	--pm-calendar-time-width: 48px;
 	--pm-calendar-day-min: 120px;
+	--pm-clock-grab: 8px;
 	display: grid;
 	grid-template-columns: var(--pm-calendar-time-width) repeat(var(--pm-calendar-days), minmax(var(--pm-calendar-day-min), 1fr));
 	font-size: var(--font-ui-small);
@@ -2869,6 +2870,88 @@ td .pm-progress-pct {
 .pm-calendar-slot.is-ghost.is-invalid {
 	border-color: var(--color-red);
 	background: color-mix(in srgb, var(--color-red) 14%, transparent);
+}
+
+/* 勤務時間の外（出勤より前・退勤より後）。グレーにする（作業時間の枠より下） */
+.pm-calendar-off-duty {
+	position: absolute;
+	top: var(--pm-slot-top);
+	height: var(--pm-slot-height);
+	left: 0;
+	right: 0;
+	background: color-mix(in srgb, var(--text-faint) 18%, transparent);
+	pointer-events: none;
+}
+
+.pm-calendar-day-duty {
+	margin-left: var(--size-2-2);
+	font-weight: var(--font-normal);
+	color: var(--color-blue);
+}
+
+/* 出勤・退勤の線。つかみやすいよう上下に広く取り、真ん中に線を引く */
+.pm-calendar-clock {
+	position: absolute;
+	top: var(--pm-clock-top);
+	left: 0;
+	right: 0;
+	z-index: 1;
+	height: var(--pm-clock-grab);
+	margin-top: calc(var(--pm-clock-grab) / -2);
+	cursor: ns-resize;
+}
+
+.pm-calendar-clock::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	border-top: 2px solid var(--color-blue);
+}
+
+.pm-calendar-clock-label {
+	position: absolute;
+	right: var(--size-4-1);
+	top: 50%;
+	padding: 0 var(--size-2-1);
+	border-radius: var(--radius-s);
+	background: var(--color-blue);
+	color: var(--text-on-accent);
+	font-size: var(--font-ui-smaller);
+	line-height: var(--line-height-tight);
+}
+
+/* 出勤は線の上、退勤は線の下に時刻を出す（勤務の範囲の外。作業時間の枠とかぶらないため） */
+.pm-calendar-clock.is-in .pm-calendar-clock-label {
+	transform: translateY(-100%);
+}
+
+/* 既定の勤務時間（保存していない）。線を点線にし、時刻を薄くする */
+.pm-calendar-clock.is-default::before {
+	border-top-style: dashed;
+}
+
+.pm-calendar-clock.is-default .pm-calendar-clock-label {
+	background: color-mix(in srgb, var(--color-blue) 55%, var(--background-primary));
+}
+
+.pm-calendar-day-duty.is-default {
+	color: var(--text-muted);
+}
+
+/* ドラッグ中の線。置く先の時刻を出す */
+.pm-calendar-clock.is-ghost {
+	border-top: 2px dashed var(--interactive-accent);
+	height: 0;
+	margin-top: -1px;
+	color: var(--text-accent);
+	font-size: var(--font-ui-smaller);
+	pointer-events: none;
+}
+
+.pm-calendar-clock.is-ghost::before {
+	content: none;
 }
 
 /* メンバーダッシュボード：月の負荷の一行（設計書 9.11） */

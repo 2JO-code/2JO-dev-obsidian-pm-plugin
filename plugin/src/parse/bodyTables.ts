@@ -1,4 +1,4 @@
-import type { Allocation, Milestone, PersonalHoliday, SubtaskCount, WorklogEntry, WorkSlot, YearMonth } from '../model';
+import type { Allocation, Attendance, Milestone, PersonalHoliday, SubtaskCount, WorklogEntry, WorkSlot, YearMonth } from '../model';
 import { findTableUnderHeading, normalizeLabel, type RawTable, type RawTableRow } from './markdownTable';
 import { isIsoDate, isYearMonth, parseClock, parseHours, parseLinkId } from './values';
 
@@ -29,6 +29,7 @@ export const TABLE_SPEC = {
 		heading: '作業時間',
 		columns: { date: '日付', start: '開始', end: '終了', task: 'タスク', memo: 'メモ' },
 	},
+	attendance: { heading: '勤怠', columns: { date: '日付', clockIn: '出勤', clockOut: '退勤' } },
 } as const;
 
 type Columns = Record<string, string>;
@@ -145,6 +146,34 @@ export function parseWorkSlots(text: string, month: YearMonth): TableResult<Work
 		else if (start !== null && end <= start) problems.push({ line, message: `作業時間の終了が開始より後ではありません: ${get('start')}〜${get('end')}` });
 		if (!isIsoDate(date) || !date.startsWith(`${month}-`) || !task || start === null || end === null || end <= start) return null;
 		return { line, date, start: get('start').trim(), end: get('end').trim(), task, memo: get('memo') };
+	});
+}
+
+/**
+ * 作業ログの勤怠の表を読む（作業カレンダー。設計書 9.17）。表が無くてもよい。同じ日付は最初の行だけ
+ * @param month 対象月。月の外の行は読み飛ばす
+ */
+export function parseAttendance(text: string, month: YearMonth): TableResult<Attendance> {
+	const seen = new Set<string>();
+	return readTable(text, TABLE_SPEC.attendance, ['date', 'clockIn', 'clockOut'], (get, { line }, problems) => {
+		const date = get('date');
+		const inText = get('clockIn').trim();
+		const outText = get('clockOut').trim();
+		const clockIn = inText === '' ? undefined : parseClock(inText);
+		const clockOut = outText === '' ? undefined : parseClock(outText);
+		const problem = (message: string) => {
+			problems.push({ line, message });
+			return null;
+		};
+		if (!isIsoDate(date)) return problem(`勤怠の日付が YYYY-MM-DD ではありません: ${date}`);
+		if (!date.startsWith(`${month}-`)) return problem(`勤怠の日付が対象月（${month}）の外です: ${date}`);
+		if (clockIn === null) return problem(`勤怠の出勤が15分刻みの時刻（例：9:00）ではありません: ${inText}`);
+		if (clockOut === null) return problem(`勤怠の退勤が15分刻みの時刻（例：18:00）ではありません: ${outText}`);
+		if (clockIn === undefined && clockOut === undefined) return problem(`勤怠に出勤も退勤もありません: ${date}`);
+		if (clockIn !== undefined && clockOut !== undefined && clockOut <= clockIn) return problem(`勤怠の退勤が出勤より後ではありません: ${inText}〜${outText}`);
+		if (seen.has(date)) return problem(`同じ日付の勤怠が2行以上あります（最初の行を使います）: ${date}`);
+		seen.add(date);
+		return { line, date, clockIn: inText, clockOut: outText };
 	});
 }
 

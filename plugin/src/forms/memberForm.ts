@@ -1,5 +1,6 @@
+import { clockText } from '../calc/workSlots';
 import { MEMBER_DEFAULTS } from '../model';
-import { parseHours } from '../parse/values';
+import { parseClock, parseHours } from '../parse/values';
 import type { FrontmatterUpdate } from '../write/frontmatter';
 import { keepFrames, text } from './formValues';
 
@@ -12,6 +13,9 @@ export interface MemberForm {
 	dailyHours: string;
 	loadLimitPct: string;
 	active: boolean;
+	/** 既定の出勤・退勤（`H:MM`）。作業カレンダーで勤怠の無い日に出す（設計書 9.17） */
+	workStart: string;
+	workEnd: string;
 }
 
 /** 氏名・姓・名の入力の誤り（作成画面とフォームで共通。設計書 4.5） */
@@ -33,6 +37,8 @@ export function memberFormFromFrontmatter(fm: Record<string, unknown>): MemberFo
 		dailyHours: orDefault(fm.daily_hours, MEMBER_DEFAULTS.dailyHours),
 		loadLimitPct: orDefault(fm.load_limit_pct, MEMBER_DEFAULTS.loadLimitPct),
 		active: typeof fm.active === 'boolean' ? fm.active : MEMBER_DEFAULTS.active,
+		workStart: text(fm.work_start),
+		workEnd: text(fm.work_end),
 	};
 }
 
@@ -57,6 +63,13 @@ export function memberFormToUpdate(form: MemberForm): MemberFormResult {
 	const loadLimitPct = /^\d+$/.test(limitText) ? Number(limitText) : null;
 	if (loadLimitPct === null || loadLimitPct <= 0) errors.push('負荷許容率は1以上の整数で入力してください（例：120）');
 	else if (loadLimitPct < 100) warnings.push('負荷許容率が100%より小さいため、負荷率が100%以下でも負荷警告になることがあります');
+	const workStart = form.workStart.trim();
+	const workEnd = form.workEnd.trim();
+	const start = parseClock(workStart);
+	const end = parseClock(workEnd);
+	if ((workStart === '') !== (workEnd === '')) errors.push('既定の勤務時間は、出勤と退勤の両方を入力してください（使わないなら両方を空に）');
+	else if (workStart !== '' && (start === null || end === null)) errors.push('既定の勤務時間は0:00〜24:00の15分刻みの時刻で入力してください（例：9:00）');
+	else if (start !== null && end !== null && end <= start) errors.push('既定の退勤は出勤より後にしてください');
 
 	const update: FrontmatterUpdate = {
 		type: 'user',
@@ -67,6 +80,8 @@ export function memberFormToUpdate(form: MemberForm): MemberFormResult {
 		daily_hours: dailyHours ?? undefined,
 		load_limit_pct: loadLimitPct ?? undefined,
 		active: form.active,
+		work_start: start === null ? undefined : clockText(start),
+		work_end: end === null ? undefined : clockText(end),
 	};
 	return { errors, warnings, update: keepFrames(update) };
 }

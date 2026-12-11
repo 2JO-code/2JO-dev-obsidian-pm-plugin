@@ -20,6 +20,13 @@ export interface WorkSlot extends TableRow {
 	memo: string;
 }
 
+/** 勤怠の表の1行（作業カレンダー）。時刻は `H:MM`。片方だけのときは、無い方が空文字 */
+export interface Attendance extends TableRow {
+	date: IsoDate;
+	clockIn: string;
+	clockOut: string;
+}
+
 /** 作業ログ（ファイル名 `USER-UUID_YYYY-MM`）。メンバー×月で1ファイル */
 export interface Worklog extends NoteBase {
 	type: 'worklog';
@@ -28,4 +35,6 @@ export interface Worklog extends NoteBase {
 	entries: WorklogEntry[];
 	/** 作業カレンダーで置いた作業時間（設計書 9.17） */
 	slots: WorkSlot[];
+	/** 作業カレンダーで置いた出勤・退勤。1日1行 */
+	attendance: Attendance[];
 }

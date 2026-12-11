@@ -160,5 +160,7 @@ export const ITEM_LABELS: Readonly<Record<Exclude<NoteType, 'worklog'>, Readonly
 		daily_hours: '1日の通常稼働時間(h)',
 		load_limit_pct: '負荷許容率(%)',
 		active: '在籍',
+		work_start: '既定の出勤',
+		work_end: '既定の退勤',
 	},
 };

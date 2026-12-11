@@ -106,6 +106,9 @@ export interface Member extends TitledNote {
 	dailyHours: number;
 	loadLimitPct: number;
 	active: boolean;
+	/** 既定の出勤・退勤（`H:MM`）。作業カレンダーで勤怠の無い日に出す。両方あるときだけ */
+	workStart?: string;
+	workEnd?: string;
 	/** 本文の「個人休日」の表 */
 	holidays: PersonalHoliday[];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countSubtasks, parseAllocations, parseMilestones, parsePersonalHolidays, parseWorklogEntries, parseWorkSlots } from './bodyTables';
+import { countSubtasks, parseAllocations, parseAttendance, parseMilestones, parsePersonalHolidays, parseWorklogEntries, parseWorkSlots } from './bodyTables';
 import { isIsoDate, parseClock, parseHours, parseLinkId } from './values';
 
 const U = '0192f3a0-1234-7abc-8def-0123456789ab';
@@ -167,6 +167,38 @@ describe('parseWorkSlots', () => {
 
 	it('表が無くてもよい', () => {
 		expect(parseWorkSlots('## 作業ログ', '2026-11')).toEqual({ found: false, rows: [], problems: [] });
+	});
+});
+
+describe('parseAttendance', () => {
+	const text = [
+		'## 勤怠',
+		'| 日付 | 出勤 | 退勤 |',
+		'| --- | --- | --- |',
+		'| 2026-11-04 | 9:00 | 18:00 |',
+		'| 2026-11-05 | 9:30 |  |',
+		'| 2026-11-06 | 18:00 | 9:00 |',
+		'| 2026-11-07 | 9:10 |  |',
+		'| 2026-11-08 |  |  |',
+		'| 2026-12-01 | 9:00 |  |',
+		'| 2026-11-04 | 10:00 | 19:00 |',
+	].join('\n');
+
+	it('読める行は時刻を文字のまま持つ。片方だけでもよい', () => {
+		expect(parseAttendance(text, '2026-11').rows).toEqual([
+			{ line: 3, date: '2026-11-04', clockIn: '9:00', clockOut: '18:00' },
+			{ line: 4, date: '2026-11-05', clockIn: '9:30', clockOut: '' },
+		]);
+	});
+
+	it('前後の逆・刻み違い・両方空・対象月の外・同じ日付の2行目は報告して読み飛ばす', () => {
+		const problems = parseAttendance(text, '2026-11').problems;
+		expect(problems.map((p) => p.line)).toEqual([5, 6, 7, 8, 9]);
+		expect(problems[4]?.message).toMatch(/同じ日付の勤怠/);
+	});
+
+	it('表が無くてもよい', () => {
+		expect(parseAttendance('## 作業ログ', '2026-11')).toEqual({ found: false, rows: [], problems: [] });
 	});
 });
 

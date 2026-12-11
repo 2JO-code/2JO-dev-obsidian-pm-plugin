@@ -1,5 +1,5 @@
 import type { NoteId, NoteType } from '../model';
-import { isIsoDate, parseLinkId } from '../parse/values';
+import { isIsoDate, parseClock, parseLinkId } from '../parse/values';
 
 /** frontmatter の値をモデルの型に変換する。変換できない値の理由は problems へ（設計書 3.4） */
 export class Coercer {
@@ -52,6 +52,15 @@ export class Coercer {
 			return undefined;
 		}
 		return n;
+	}
+
+	/** 15分刻みの時刻（`H:MM`）。数値として読まれたものも誤りにする */
+	clock(key: string): string | undefined {
+		const v = this.fm[key];
+		if (isEmpty(v)) return undefined;
+		if (typeof v === 'string' && parseClock(v) !== null) return v.trim();
+		this.problems.push(`${key} が15分刻みの時刻（例：9:00）ではありません: ${String(v)}`);
+		return undefined;
 	}
 
 	boolean(key: string): boolean | undefined {

@@ -183,6 +183,8 @@ classDiagram
 		+dailyHours: number
 		+loadLimitPct: number
 		+active: boolean
+		+workStart?: string
+		+workEnd?: string
 	}
 	class Sprint {
 		+project: NoteId
@@ -215,6 +217,11 @@ classDiagram
 		+task: NoteId
 		+memo: string
 	}
+	class Attendance {
+		+date: IsoDate
+		+clockIn: string
+		+clockOut: string
+	}
 	class WorklogEntry {
 		+date: IsoDate
 		+task: NoteId
@@ -239,12 +246,14 @@ classDiagram
 	TableRow <|-- PersonalHoliday
 	TableRow <|-- WorklogEntry
 	TableRow <|-- WorkSlot
+	TableRow <|-- Attendance
 
 	Project *-- "*" Milestone : milestones
 	Project *-- "*" Allocation : allocations
 	Member *-- "*" PersonalHoliday : holidays
 	Worklog *-- "*" WorklogEntry : entries
 	Worklog *-- "*" WorkSlot : slots
+	Worklog *-- "*" Attendance : attendance
 	Task *-- SubtaskCount : subtasks
 
 	Project ..> Member : manager
@@ -637,4 +646,26 @@ sequenceDiagram
 	O-->>S: ファイルの変更
 	S-->>V: updated で描き直す
 	Note over U,V: 枠を動かす（別の日へも）・下の端を動かすときは、入力画面を出さずに確かめて保存する。月をまたぐ日へは移さない（slotMoveError）
+```
+
+### 2.6 作業カレンダーでの出勤・退勤の保存（設計書 9.17）
+
+```mermaid
+sequenceDiagram
+	actor U as 利用者
+	participant V as WorkCalendarView
+	participant C as workSlot.ts
+	participant F as forms/attendance.ts
+	participant O as Vault（vault.process）
+	participant S as VaultStore
+
+	U->>V: 線を上下に動かす／右クリックで選ぶ
+	V->>V: dutyOf（勤怠の行か、既定の勤務時間）
+	V->>F: validateAttendance（刻み・前後）
+	V->>C: saveAttendance(member, date, original, next)
+	C->>O: process（作業ログのノート。無ければ作る）
+	O->>F: attendanceEdits（勤怠の表のその日の1行だけ）
+	O-->>S: ファイルの変更
+	S-->>V: updated で描き直す
+	Note over U,V: 既定の勤務時間は表示だけ。変えた日だけ出勤・退勤の両方を書く
 ```

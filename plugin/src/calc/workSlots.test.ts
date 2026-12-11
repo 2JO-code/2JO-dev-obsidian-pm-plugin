@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { worklog } from './testData';
 import {
+	attendanceMinutes,
+	dutyOf,
 	calendarDates,
 	clockText,
 	countOutside,
 	DEFAULT_HOUR_RANGE,
 	isInHourRange,
+	memberAttendance,
 	memberSlots,
 	overwrittenActuals,
 	parseHourRange,
@@ -164,5 +167,34 @@ describe('上書きされる実績', () => {
 		const after = [slot('2026-11-05', '9:00', '10:00')];
 		const entries = [entry('2026-11-04', 1), entry('2026-11-05', 2)];
 		expect(overwrittenActuals(entries, before, after, ['2026-11-04', '2026-11-05'], [TASK])).toEqual([{ date: '2026-11-05', task: TASK, from: 2, to: 1 }]);
+	});
+});
+
+describe('メンバーの勤怠', () => {
+	const att = (date: string, clockIn: string, clockOut: string) => ({ line: 0, date, clockIn, clockOut });
+	it('その人・その日付だけを日付から引く。月をまたいでもよい', () => {
+		const a = { ...worklog(USER, '2026-11', []), attendance: [att('2026-11-30', '9:00', '18:00'), att('2026-11-20', '9:00', '')] };
+		const b = { ...worklog(USER, '2026-12', []), attendance: [att('2026-12-01', '', '17:00')] };
+		const other = { ...worklog(USER2, '2026-11', []), attendance: [att('2026-11-30', '8:00', '')] };
+		const result = memberAttendance([other, a, b], USER, ['2026-11-30', '2026-12-01']);
+		expect([...result.keys()].sort()).toEqual(['2026-11-30', '2026-12-01']);
+		expect(result.get('2026-11-30')?.clockIn).toBe('9:00');
+	});
+
+	it('時刻を分にする。無い方は null', () => {
+		expect(attendanceMinutes(att('2026-11-30', '9:00', ''))).toEqual({ clockIn: 540, clockOut: null });
+	});
+});
+
+describe('その日の出勤・退勤', () => {
+	const hours = { workStart: '9:00', workEnd: '18:00' };
+	it('勤怠の行があればそれを使う。休日でも出す', () => {
+		expect(dutyOf({ line: 0, date: '2026-11-04', clockIn: '10:00', clockOut: '' }, false, hours)).toEqual({ clockIn: 600, clockOut: null, isDefault: false });
+	});
+
+	it('行が無ければ、勤務日だけ既定の勤務時間', () => {
+		expect(dutyOf(undefined, true, hours)).toEqual({ clockIn: 540, clockOut: 1080, isDefault: true });
+		expect(dutyOf(undefined, false, hours)).toBeUndefined();
+		expect(dutyOf(undefined, true, {})).toBeUndefined();
 	});
 });

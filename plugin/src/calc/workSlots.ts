@@ -1,6 +1,6 @@
 import { addDays } from './dates';
 import { gridKey } from './worklogCells';
-import type { IsoDate, NoteId, Worklog, WorklogEntry, WorkSlot } from '../model';
+import type { Attendance, IsoDate, NoteId, Worklog, WorklogEntry, WorkSlot } from '../model';
 import { field, parseClock } from '../parse/values';
 
 /** 作業カレンダー（列＝週の日、行＝時刻）の値と並べ方（設計書 9.17, 11.25） */
@@ -201,4 +201,41 @@ export function overwrittenActuals(entries: readonly Pick<WorklogEntry, 'date' |
 		}
 	}
 	return result;
+}
+
+/** メンバーの、その日付の勤怠（日付から引く） */
+export function memberAttendance(logs: readonly Worklog[], member: NoteId, dates: readonly IsoDate[]): Map<IsoDate, Attendance> {
+	const days = new Set(dates);
+	const result = new Map<IsoDate, Attendance>();
+	for (const log of logs) {
+		if (log.member !== member) continue;
+		for (const a of log.attendance) if (days.has(a.date) && !result.has(a.date)) result.set(a.date, a);
+	}
+	return result;
+}
+
+/** 出勤・退勤の時刻（0時からの分）。無い方は null */
+export interface ClockTimes {
+	clockIn: number | null;
+	clockOut: number | null;
+}
+
+/** 勤怠の行の時刻（分） */
+export function attendanceMinutes(a: Pick<Attendance, 'clockIn' | 'clockOut'>): ClockTimes {
+	return { clockIn: a.clockIn === '' ? null : parseClock(a.clockIn), clockOut: a.clockOut === '' ? null : parseClock(a.clockOut) };
+}
+
+/** その日に出す出勤・退勤。isDefault はメンバーの既定の勤務時間から出したもの（ファイルには無い） */
+export interface Duty extends ClockTimes {
+	isDefault: boolean;
+}
+
+/**
+ * その日に出す出勤・退勤（設計書 9.17）。勤怠の行があればそれ、無ければ勤務日だけ既定の勤務時間
+ * @param dutyDay 稼働日で、そのメンバーの個人休日でない日か
+ */
+export function dutyOf(row: Attendance | undefined, dutyDay: boolean, member: { workStart?: string; workEnd?: string }): Duty | undefined {
+	if (row) return { ...attendanceMinutes(row), isDefault: false };
+	if (!dutyDay || member.workStart === undefined || member.workEnd === undefined) return undefined;
+	return { ...attendanceMinutes({ clockIn: member.workStart, clockOut: member.workEnd }), isDefault: true };
 }

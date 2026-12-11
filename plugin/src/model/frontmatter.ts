@@ -24,7 +24,7 @@ export const FRONTMATTER_KEYS = {
 		'plan_start',
 		'plan_end',
 	],
-	user: ['type', 'title', 'aliases', 'family_name', 'given_name', 'daily_hours', 'load_limit_pct', 'active'],
+	user: ['type', 'title', 'aliases', 'family_name', 'given_name', 'daily_hours', 'load_limit_pct', 'active', 'work_start', 'work_end'],
 	sprint: ['type', 'title', 'aliases', 'project', 'start', 'end', 'goal'],
 	worklog: ['type', 'member', 'month'],
 } as const satisfies Record<NoteType, readonly string[]>;

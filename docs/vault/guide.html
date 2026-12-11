@@ -726,7 +726,7 @@ footer{margin-top:56px;color:var(--muted);font-size:13px}
   <h3 id="v-calendar">作業カレンダー</h3>
   <p>1人の1週間を、横に日付・縦に時刻で並べ、<strong>何時から何時まで何をしたか</strong>を枠で置く画面です。置いた時間の合計は、その日・そのタスクの作業ログの<strong>実績</strong>になります。</p>
   <figure class="fig">
-    <svg class="d" viewBox="0 0 680 230" style="min-width:540px" role="img" aria-label="作業カレンダーの見本。横に月曜から金曜、縦に9時から13時。枠にタスク名と時刻が出る。今日の列に今の時刻の線が出る">
+    <svg class="d" viewBox="0 0 680 230" style="min-width:540px" role="img" aria-label="作業カレンダーの見本。横に月曜から金曜、縦に9時から13時。枠にタスク名と時刻が出る。今日の列に今の時刻の線が出る。金曜は12時に退勤の線があり、その後がグレー">
       <text class="t-m" x="14" y="56">9:00</text>
       <text class="t-m" x="8" y="101">10:00</text>
       <text class="t-m" x="8" y="146">11:00</text>
@@ -751,17 +751,24 @@ footer{margin-top:56px;color:var(--muted);font-size:13px}
       <text class="t-s" x="312" y="137">10:00〜11:30</text>
       <rect class="box" x="424" y="54" width="112" height="44" rx="4" stroke-dasharray="4 3"/>
       <text class="t-s" x="432" y="80">ドラッグで足す</text>
+      <rect x="544" y="187" width="136" height="42" style="fill:var(--line);opacity:.5"/>
+      <line x1="544" y1="187" x2="680" y2="187" style="stroke:var(--c-blue);stroke-width:2"/>
+      <rect x="618" y="189" width="58" height="16" rx="3" style="fill:var(--c-blue)"/>
+      <text class="t-s" x="622" y="201" style="fill:var(--on-accent)">退勤 12:00</text>
       <line class="l-green" x1="300" y1="165" x2="420" y2="165"/>
       <circle cx="300" cy="165" r="4" style="fill:var(--c-green)"/>
       <text class="t-s" x="12" y="169" style="fill:var(--c-green)">11:30</text>
     </svg>
-    <figcaption>作業カレンダー（見本）。見出しの数字はその日の合計。緑の線は今の時刻</figcaption>
+    <figcaption>作業カレンダー（見本）。見出しの数字はその日の合計。緑の線は今の時刻。青の線は退勤で、勤務時間の外はグレー</figcaption>
   </figure>
   <ul>
     <li>上の欄で<strong>メンバー</strong>と週を選びます。ほかの人の分も見て、直せます</li>
     <li><strong>足す</strong>：空いている所をドラッグ（押すだけなら1時間）→ タスク・時刻・メモを選んで保存。選べるのは、その人の担当の終わっていないタスクと、間接業務の終わっていないタスクです</li>
     <li><strong>直す</strong>：枠を押すと編集・削除。枠を上下に動かすと時刻が、枠の下の端を動かすと長さが変わります。枠を左右に動かすと別の日へ移ります（月をまたぐ日へは移せません。そのときは枠が赤くなります）</li>
     <li>時刻は15分刻みです。同じ人の時間は重ねられません</li>
+    <li><strong>出勤・退勤</strong>：列を右クリックし、「出勤を 9:00 にする」のように選びます。消すのも右クリックです</li>
+    <li>出勤・退勤は<strong>青い線</strong>で出ます。線を上下に動かすと時刻が変わります。勤務時間の外（出勤より前・退勤より後）はグレーになります</li>
+    <li>メンバーのフォームで<strong>既定の勤務時間</strong>（例：9:00〜18:00）を入れておくと、出勤・退勤を入れていない日にも<strong>点線</strong>で出ます。点線は表示だけで、動かすか右クリックで選んだ日だけ、その日の出勤・退勤として残ります</li>
     <li>今日の列は薄く色が付きます。今の時刻の高さに<strong>緑の線</strong>が引かれ、左の時刻の列に今の時刻が出ます</li>
     <li>「表示」で見る時刻の範囲（初めは9〜18時）、「休日も表示」で土日・休日の列も出せます</li>
     <li>ここで置いた時間は<strong>実績だけ</strong>です。予定は「作業ログを入力」で入れます</li>

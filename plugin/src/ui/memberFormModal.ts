@@ -50,6 +50,11 @@ export class MemberFormModal extends FormModal {
 			.setName('在籍')
 			.setDesc('異動・退職したら外す。担当者の候補に出なくなります')
 			.addToggle((t) => t.setValue(form.active).onChange((v) => (form.active = v)));
+		new Setting(contentEl)
+			.setName('既定の勤務時間')
+			.setDesc('出勤・退勤。作業カレンダーで、勤怠を入れていない稼働日に出します。使わないなら空')
+			.addText((t) => t.setPlaceholder('9:00').setValue(form.workStart).onChange((v) => (form.workStart = v)))
+			.addText((t) => t.setPlaceholder('18:00').setValue(form.workEnd).onChange((v) => (form.workEnd = v)));
 
 		this.footer(() => void this.save(), new Setting(contentEl).setDesc('個人休日は、メンバー状況の「個人休日を編集」から変えます'));
 	}

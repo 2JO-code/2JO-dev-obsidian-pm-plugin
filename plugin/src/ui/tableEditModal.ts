@@ -50,7 +50,7 @@ export class TableEditModal<T extends object> extends FormModal {
 		const { contentEl, options } = this;
 		contentEl.empty();
 		errorBox(contentEl, this.errors);
-		contentEl.createDiv({ cls: 'pm-note', text: options.note });
+		contentEl.createDiv({ cls: 'pm-note pm-help', text: options.note });
 
 		const table = contentEl.createEl('table', { cls: 'pm-table pm-table-edit' });
 		tableHeader(table, [...options.columns.map((c) => c.label), '']);

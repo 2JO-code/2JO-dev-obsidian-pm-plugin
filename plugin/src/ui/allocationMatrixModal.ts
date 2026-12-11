@@ -69,7 +69,7 @@ export class AllocationMatrixModal extends FormModal {
 		contentEl.empty();
 		errorBox(contentEl, this.errors);
 		contentEl.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: '配分(h)のマスに入れます（空にすると配分を消します）。矢印キー・Enter でマスを移動します。予定・実績は参考（このプロジェクトのタスクに付けた作業ログの合計。画面を開いた時点）で、予定が配分を超えると赤。変えたマスだけをノートに書き換えます',
 		});
 

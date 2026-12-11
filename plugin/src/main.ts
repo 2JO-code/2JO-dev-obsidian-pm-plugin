@@ -22,6 +22,7 @@ import {
 	type PluginSettings,
 } from './settings';
 import { VaultStore } from './store/vaultStore';
+import { registerCompactMode } from './ui/compactMode';
 import { applyKindColors, registerKindColors } from './ui/kindColors';
 import { registerMainMenu } from './ui/mainMenu';
 import { ProjectManagerSettingTab } from './ui/settingsTab';
@@ -65,6 +66,7 @@ export default class ProjectManagerPlugin extends Plugin {
 
 		this.addSettingTab(new ProjectManagerSettingTab(this.app, this));
 		registerKindColors(this);
+		registerCompactMode(this);
 		registerReload(this);
 		registerCreateCommands(this);
 		registerCopyProject(this);

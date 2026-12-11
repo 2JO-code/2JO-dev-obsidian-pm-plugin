@@ -39,7 +39,7 @@ export class ChecklistModal extends FormModal {
 		const { contentEl } = this;
 		contentEl.empty();
 		errorBox(contentEl, this.errors);
-		contentEl.createDiv({ cls: 'pm-note', text: 'チェックした割合がタスクの進捗になります。Enter で次の項目を足せます。変えた行だけをノートに書き換えます' });
+		contentEl.createDiv({ cls: 'pm-note pm-help', text: 'チェックした割合がタスクの進捗になります。Enter で次の項目を足せます。変えた行だけをノートに書き換えます' });
 
 		const table = contentEl.createEl('table', { cls: 'pm-table pm-table-edit pm-checklist-edit' });
 		tableHeader(table, ['項目（チェックで完了）', '']);

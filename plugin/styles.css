@@ -455,6 +455,12 @@ body {
 	font-size: var(--font-ui-smaller);
 }
 
+/* コンパクト表示では、操作・計算の説明と凡例を隠す（設計書 9.18） */
+.pm-compact .pm-help,
+.pm-compact .pm-legend {
+	display: none;
+}
+
 /* 進捗率の横棒（設計書 9.1）。長さは --pm-ratio で受け取る */
 .pm-progress {
 	--pm-progress-width: 60px;

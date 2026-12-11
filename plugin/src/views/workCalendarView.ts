@@ -267,7 +267,7 @@ export class WorkCalendarView extends PmView {
 		const total = slots.reduce((sum, s) => sum + slotHours(s), 0);
 		summary.setText(`${current?.title ?? ''}・作業時間 ${hoursText(total)}h`);
 		notes.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: '空いている所を押すかドラッグすると作業時間を足します。枠は押すと編集、動かすと時刻を変え、下の端で長さを変えます。日ごと・タスクごとの合計は作業ログの実績(h)に入ります。出勤・退勤は右クリックで置き、線を動かすと時刻を変えます',
 		});
 		const outside = countOutside(slots, this.hours);

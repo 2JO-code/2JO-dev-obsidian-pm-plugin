@@ -130,7 +130,7 @@ export class ArchiveView extends PmView {
 		const noted = plan.items.filter((i) => i.notes.length > 0).length;
 		if (noted > 0) notes.createDiv({ cls: 'pm-text-warning', text: `注意のあるファイルが ${noted} 件あります。動かす前に確かめてください` });
 		body.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: '作業ログは複数のプロジェクトにまたがるので動かしません。アーカイブしたノートも、プロジェクト状況などで「アーカイブも表示」にすると見られます',
 		});
 		this.drawTable(body, plan);

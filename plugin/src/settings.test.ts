@@ -136,6 +136,8 @@ describe('mergePersonal', () => {
 		expect(mergePersonal({ projectDisplayName: 'name' })).toEqual(DEFAULT_PERSONAL);
 		expect(mergePersonal({ reportFolder: 3 }).reportFolder).toBe('');
 		expect(mergePersonal({ reportFolder: ' \\\\server\\share\\pm ' }).reportFolder).toBe('\\\\server\\share\\pm');
+		expect(mergePersonal({ compact: 'yes' }).compact).toBe(false);
+		expect(mergePersonal({ compact: true }).compact).toBe(true);
 	});
 
 	it('個人の設定がまだ無ければ、以前 data.json に入れていた値を引き継ぐ', () => {

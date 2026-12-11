@@ -240,7 +240,7 @@ export class ProjectStatusView extends PmView {
 			return;
 		}
 		section.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: '▶／▼ を押すとタスクを開閉します。エピックのタイトルやタスクの行をクリックすると入力補助フォームを開きます。行をドラッグすると番号を入れ替えます',
 		});
 		const table = section.createEl('table', { cls: 'pm-table' });
@@ -385,7 +385,7 @@ export class ProjectStatusView extends PmView {
 			}
 		}
 		section.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: '予定・実績はこのプロジェクトのタスクに付けた作業ログの合計。配分の「—」は配分表に無い月・メンバー。配分の数字をクリックすると工数配分の編集画面を開きます',
 		});
 	}

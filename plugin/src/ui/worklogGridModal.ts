@@ -263,10 +263,10 @@ export class WorklogGridModal extends Modal {
 		worklogGridBar(contentEl, this.options, { member, unit, start, mode, project, epic, status, showFinished }, (patch) => this.changeBar(patch));
 		const daily = this.memberOf(this.member)?.dailyHours;
 		contentEl.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: `「${MODE_LABEL[this.mode]}」の時間(h)を入れます（0.25刻み。空にすると消します）。矢印キー・Enter でマスを移動します。マスの右下の小さな数字は${MODE_LABEL[OTHER[this.mode]]}です。${daily !== undefined ? `1日の通常稼働は ${daily}h。` : ''}期間やメンバーを替えても入力は残り、「保存」でまとめて書き込みます`,
 		});
-		const legend = contentEl.createDiv({ cls: 'pm-note pm-worklog-grid-legend' });
+		const legend = contentEl.createDiv({ cls: 'pm-note pm-help pm-worklog-grid-legend' });
 		legend.createSpan({ text: 'タスクの作業範囲（ガントと同じ）：' });
 		legend.createSpan({ cls: 'pm-worklog-grid-swatch is-plan', text: '当初期間' });
 		legend.createSpan({ cls: 'pm-worklog-grid-swatch is-schedule', text: '見込みの日程' });

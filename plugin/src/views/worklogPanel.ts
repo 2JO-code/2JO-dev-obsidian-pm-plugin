@@ -153,11 +153,11 @@ export class WorklogPanel extends FilteredPanel {
 		const totalText = columns.map((m, i) => `${MODE_LABEL[m]} ${hoursText(table.grandHours[i] ?? 0)}h`).join('・');
 		summary.setText(`タスク ${pairs.size} 件・メンバー ${memberCount} 人・${totalText}`);
 		notes.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: `${columns.map((m) => `「${MODE_LABEL[m]}」`).join('と')}の時間(h)。見積(h)は参考。プロジェクト・エピックの行と日の合計は、配下の合計です`,
 		});
 		notes.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: 'タスクの行の後ろの薄い枠は当初期間、棒は見込みの日程、青の縦線は開始日、赤の縦線は期限日です（ガントと同じ）。棒を指すと日付を出します',
 		});
 

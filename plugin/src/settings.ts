@@ -50,6 +50,8 @@ export interface PersonalSettings {
 	projectSections: ProjectSectionSetting[];
 	/** メンバーダッシュボードの部品の配置（設計書 9.12） */
 	memberDashboard: MemberDashboardLayout;
+	/** コンパクト表示。操作・計算の説明と凡例を隠す（設計書 9.18） */
+	compact: boolean;
 }
 
 /** プロジェクト状況の、並び替え・非表示にできる節 */
@@ -92,6 +94,7 @@ export const DEFAULT_PERSONAL: PersonalSettings = {
 	reportFolder: '',
 	projectSections: PROJECT_SECTIONS.map((id) => ({ id, visible: true })),
 	memberDashboard: defaultMemberDashboardLayout(),
+	compact: false,
 };
 
 /** 保存された節の並びを整える。知らない節・重複は捨て、足りない節は末尾に表示ありで足す */
@@ -196,6 +199,7 @@ export function mergePersonal(raw: unknown, legacy?: unknown): PersonalSettings 
 		reportFolder: typeof data.reportFolder === 'string' ? data.reportFolder.trim() : DEFAULT_PERSONAL.reportFolder,
 		projectSections: cleanProjectSections(data.projectSections),
 		memberDashboard: cleanMemberDashboardLayout(data.memberDashboard),
+		compact: data.compact === true,
 	};
 }
 

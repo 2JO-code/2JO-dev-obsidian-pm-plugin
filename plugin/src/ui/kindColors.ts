@@ -9,7 +9,7 @@ const VARS: Record<keyof KindColors, string> = {
 };
 
 /** 開いているウィンドウ（メインと別ウィンドウ）の文書 */
-function documents(plugin: ProjectManagerPlugin): Set<Document> {
+export function openDocuments(plugin: ProjectManagerPlugin): Set<Document> {
 	const docs = new Set<Document>([document]);
 	plugin.app.workspace.iterateAllLeaves((leaf) => {
 		docs.add(leaf.view.containerEl.doc);
@@ -28,11 +28,11 @@ export function registerKindColors(plugin: ProjectManagerPlugin): void {
 	applyKindColors(plugin);
 	plugin.registerEvent(plugin.app.workspace.on('window-open', (win) => setVars(win.doc, plugin.settings.colors)));
 	plugin.register(() => {
-		for (const doc of documents(plugin)) setVars(doc, undefined);
+		for (const doc of openDocuments(plugin)) setVars(doc, undefined);
 	});
 }
 
 /** 設定の色を、開いているすべてのウィンドウに当てはめる */
 export function applyKindColors(plugin: ProjectManagerPlugin): void {
-	for (const doc of documents(plugin)) setVars(doc, plugin.settings.colors);
+	for (const doc of openDocuments(plugin)) setVars(doc, plugin.settings.colors);
 }

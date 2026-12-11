@@ -1,5 +1,6 @@
 import { ItemView, setIcon, type App } from 'obsidian';
 import type ProjectManagerPlugin from '../main';
+import { toggleCompactMode } from '../ui/compactMode';
 import { mainMenuEntries, type MenuEntry, type MenuGroup } from '../ui/mainMenu';
 import { TOOLBAR_VIEW_TYPE } from './viewTypes';
 
@@ -66,6 +67,7 @@ export class ToolbarView extends ItemView {
 
 		const buttons = root.createDiv({ cls: 'nav-header' }).createDiv({ cls: 'nav-buttons-container' });
 		for (const entry of [...entries.create, ...entries.input]) this.addButton(buttons, entry);
+		this.addCompactButton(buttons);
 
 		for (const { group, heading } of LIST_GROUPS) {
 			root.createDiv({ cls: 'pm-toolbar-heading', text: heading });
@@ -80,6 +82,17 @@ export class ToolbarView extends ItemView {
 		const button = parent.createDiv({ cls: 'clickable-icon nav-action-button', attr: { 'aria-label': entry.title } });
 		setIcon(button, entry.icon);
 		this.registerDomEvent(button, 'click', entry.action);
+	}
+
+	/** コンパクト表示の切り替えボタン。オンの間は押した見た目にする（設計書 9.18） */
+	private addCompactButton(parent: HTMLElement): void {
+		const button = parent.createDiv({ cls: 'clickable-icon nav-action-button', attr: { 'aria-label': 'コンパクト表示（説明と凡例を隠す）' } });
+		setIcon(button, 'minimize-2');
+		button.toggleClass('is-active', this.plugin.personal.compact);
+		this.registerDomEvent(button, 'click', () => {
+			toggleCompactMode(this.plugin);
+			button.toggleClass('is-active', this.plugin.personal.compact);
+		});
 	}
 
 	/** 一覧の1行（アイコンと名前） */

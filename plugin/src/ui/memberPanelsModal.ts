@@ -38,7 +38,7 @@ export class MemberPanelsModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 		const { layout } = this;
-		contentEl.createEl('p', { cls: 'pm-note', text: 'このパソコンにだけ保存します。ほかの人には影響しません。' });
+		contentEl.createEl('p', { cls: 'pm-note pm-help', text: 'このパソコンにだけ保存します。ほかの人には影響しません。' });
 
 		new Setting(contentEl).setName('見せ方').addDropdown((dropdown) =>
 			dropdown

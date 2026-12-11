@@ -146,7 +146,7 @@ export class SprintPanel extends FilteredPanel {
 
 		summary.setText(`スプリント ${sprints.length} 件・タスク ${shown.length} 件`);
 		notes.createDiv({
-			cls: 'pm-note',
+			cls: 'pm-note pm-help',
 			text: '線は先行タスク → 後続タスク。赤い線は、先行タスクが後のスプリントか未割り当てにある（順番違い）',
 		});
 
